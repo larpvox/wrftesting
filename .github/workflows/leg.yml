@@ -3,6 +3,7 @@ on:
   workflow_call:
     inputs:
       n: {type: number, required: true}
+      prev: {type: number, default: 0}
     outputs:
       done: {value: "${{ jobs.run.outputs.done }}"}
 jobs:
@@ -36,7 +37,7 @@ jobs:
       - if: inputs.n > 1
         uses: actions/download-artifact@v4
         with:
-          name: state-${{ inputs.n - 1 }}
+          name: state-${{ inputs.prev }}
           path: .
       - name: run
         id: go
