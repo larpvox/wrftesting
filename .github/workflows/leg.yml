@@ -23,6 +23,8 @@ jobs:
           git clone -q https://github.com/wrf-gpu/wrf_gpu engine
           cd engine && git checkout -q "$ENGINE_SHA" && git apply ../engine.patch
           python -m pip install -q -e . "jax==0.10.0" "jaxlib==0.10.0"
+          cd .. && git clone -q --depth 1 --branch v4.7.1 https://github.com/wrf-model/WRF wrfsrc
+          for f in wrf/run/*; do rm -f "wrfsrc/run/$(basename "$f")"; cp "$f" wrfsrc/run/; done
       - name: swap
         run: |
           sudo swapoff -a || true
@@ -47,7 +49,7 @@ jobs:
           g=$(ls -d ckpt/generation-* 2>/dev/null | sort | tail -1)
           [ -n "$g" ] && R=(--resume-checkpoint "$g") && echo "resume from $g"
           set +e
-          GPUWRF_NESTED_DEFUSE_COMPILE=1 GPUWRF_WRF_ROOT="$PWD/wrf" GPUWRF_W_MEAN=1 GPUWRF_W_MEAN_MINUTES=15 GPUWRF_GWD_NESTED=0 \
+          GPUWRF_NESTED_DEFUSE_COMPILE=1 GPUWRF_WRF_ROOT="$PWD/wrfsrc" GPUWRF_W_MEAN=1 GPUWRF_W_MEAN_MINUTES=15 GPUWRF_GWD_NESTED=0 \
           JAX_PLATFORMS=cpu GPUWRF_JAX_CACHE_DIR="$PWD/jit" timeout 310m gpuwrf run --input-dir case --output-dir out \
             --domains-from-namelist --hours 16 --checkpoint-dir ckpt --checkpoint-interval-steps 120 \
             --checkpoint-reserve-bytes 1000000000 "${R[@]}" > run.log 2>&1
