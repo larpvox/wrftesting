@@ -1,0 +1,1225 @@
+diff --git a/src/gpuwrf/coupling/fdda_rk.py b/src/gpuwrf/coupling/fdda_rk.py
+index 6e3551bd..efc4b2dd 100644
+--- a/src/gpuwrf/coupling/fdda_rk.py
++++ b/src/gpuwrf/coupling/fdda_rk.py
+@@ -123,6 +123,12 @@ def fdda_step_sources(fdda_carry, before, pblh, base_state, namelist, lead_secon
+                if base_state is not None else jnp.asarray(before.p_total, dtype)), **surface_kwargs)
+     carry = couple_fdda_rates(carry, mut, mu_2, mub, metrics.c1h, metrics.c2h, dtype)
+     owned = owned_fdda_tendf(carry, specified_or_nested=specified_or_nested, periodic_x=periodic_x)
++    from gpuwrf.physics import active_columns
++    if active_columns.fdda_weight_enabled():
++        # GPUWRF_FDDA_WEIGHT: the nudging acts where the weight says (the open ocean the column physics skips,
++        # GPUWRF_ACTIVE_COLUMNS), scaled at the sources the RK adds; the held rates and HFX_FDDA stay unweighted,
++        # so a rate held over steps is never weighted twice.
++        owned = active_columns.weight_fdda_sources(owned)
+     return carry, owned
+ 
+ 
+diff --git a/src/gpuwrf/coupling/glacier_surface_hook.py b/src/gpuwrf/coupling/glacier_surface_hook.py
+index 3e24d349..536116ad 100644
+--- a/src/gpuwrf/coupling/glacier_surface_hook.py
++++ b/src/gpuwrf/coupling/glacier_surface_hook.py
+@@ -84,6 +84,21 @@ def single_glacier_kernel(inputs,config,*,history=False):
+     return column_call(body,(inputs,),grid_shape=(1,len(config.indices)),name='noahmp_glacier_column',block=32,warps=1)
+ 
+ 
++def route_natural_step(step,land,forcing,static,dt,natural,*,energy_params,rad_params,history=False):
++    """Noah-MP's natural tiles on the columns ``natural`` (flat indices) only, as route_glacier_step runs them
++    without a glacier plan (GPUWRF_ACTIVE_COLUMNS): the others keep ``land`` and get 0 fluxes."""
++    shape=tuple(land.tg.shape[-2:]);natural=jnp.asarray(natural,jnp.int32)
++    ns=static.replace(**{name:_gather(getattr(static,name),natural,shape)
++        for name in ('ivgtyp','isltyp','xland','landmask','lakemask','lu_index','tbot','lat','shdmax','shdfac')},
++        parameters=_column_parameters(static.parameters,natural,shape))
++    nl,nm=step(_gather(land,natural,shape),_gather(forcing,natural,shape),ns,dt,
++        energy_params=_gather(energy_params,natural,shape),rad_params=_gather(rad_params,natural,shape),
++        **({'history':True} if history else {}))
++    result=jax.tree.map(lambda a,b:_scatter(a,b,natural,shape),land,nl)
++    nm=jax.tree.map(lambda b:_scatter(None,b,natural,shape),nm)
++    return result,nm
++
++
+ def route_glacier_step(step,land,forcing,static,dt,*,energy_params,rad_params,history=False):
+     config=static.glacier;shape=config.shape
+     ice=jnp.asarray(config.indices,jnp.int32);natural=jnp.asarray(config.natural_indices,jnp.int32)
+diff --git a/src/gpuwrf/coupling/mynn_budget_adapter.py b/src/gpuwrf/coupling/mynn_budget_adapter.py
+index cba17b41..a76f63bc 100644
+--- a/src/gpuwrf/coupling/mynn_budget_adapter.py
++++ b/src/gpuwrf/coupling/mynn_budget_adapter.py
+@@ -22,6 +22,18 @@ def _column_pair(production_call,twin_call,*args,**kwargs):
+     return physical,pblh,history
+ 
+ 
++def _active_twin(step):
++    """GPUWRF_ACTIVE_COLUMNS: the budget twin on the active columns only, like the production call
++    (physics/active_columns.py); its histories 0 in the others. Off: ``step`` itself."""
++    from gpuwrf.physics import active_columns
++    if not active_columns.enabled():
++        return step
++    def twin(state,dt,*,surface=None,**kwargs):
++        lead=(int(state.theta.shape[0]),)
++        return active_columns.apply(lambda t:step(t[0],dt,surface=t[1],**kwargs),(state,surface),lead_shape=lead)
++    return twin
++
++
+ @lru_cache(maxsize=4)
+ def _build(edmf,observe):
+     scope=dict(production.__dict__)
+@@ -33,7 +45,8 @@ def _build(edmf,observe):
+     if observe:
+         from gpuwrf.physics.mynn_budget_twin import step
+         call=scope['step_mynn_pbl_column_with_pblh']
+-        def pair(*args,**kwargs):return _column_pair(call,step,*args,**kwargs)
++        twin=_active_twin(step)
++        def pair(*args,**kwargs):return _column_pair(call,twin,*args,**kwargs)
+         scope['_budget_column_pair']=pair
+         matches=[n for n in node.body if isinstance(n,ast.Assign) and isinstance(n.value,ast.Call)
+                  and isinstance(n.value.func,ast.Name) and n.value.func.id=='step_mynn_pbl_column_with_pblh']
+diff --git a/src/gpuwrf/coupling/noahmp_surface_hook.py b/src/gpuwrf/coupling/noahmp_surface_hook.py
+index 78ac8d90..c09c4fb7 100644
+--- a/src/gpuwrf/coupling/noahmp_surface_hook.py
++++ b/src/gpuwrf/coupling/noahmp_surface_hook.py
+@@ -338,6 +338,15 @@ def noahmp_surface_step(
+         if getattr(state, name, None) is not None and getattr(view_wb, name) is not None:
+             updates[name] = _to_state_surface(state, name, getattr(view_wb, name))
+     state_out = state.replace(**updates)
++    from gpuwrf.physics import active_columns
++    if active_columns.enabled() and urban is None and lake_bundle is None and spp_pattern is None:
++        # GPUWRF_ACTIVE_COLUMNS: the surface layer and Noah-MP ran on the active columns only; the others keep
++        # the State's surface leaves and the land carry as they were, and their history fields read 0.
++        ny_nx = tuple(state.theta.shape[-2:])
++        state_out = active_columns.keep_inactive(state, state_out)
++        land_out = active_columns.keep_inactive_tree(land_state, land_out, ny_nx)
++        if fields:
++            fields = [active_columns.zero_inactive_tree(fields[0], ny_nx), *fields[1:]]
+     if history or land_history:
+         result = (state_out, land_out, dict(fields[0], psfc=view.psfc))
+     else:
+diff --git a/src/gpuwrf/coupling/physics_couplers.py b/src/gpuwrf/coupling/physics_couplers.py
+index 2b5faf10..44746e9c 100644
+--- a/src/gpuwrf/coupling/physics_couplers.py
++++ b/src/gpuwrf/coupling/physics_couplers.py
+@@ -2798,6 +2798,7 @@ def mynn_adapter(
+     :func:`_flatten_columns_to_batch`).
+     """
+ 
++    state_entry = state
+     state = _mynn_state_with_first_call_qke(
+         state, grid, first_timestep, restart=restart, cycling=cycling,
+         **({} if mynn_coefficients is None or "alp1" not in mynn_coefficients else {"alp1": mynn_coefficients["alp1"]})
+@@ -2814,9 +2815,24 @@ def mynn_adapter(
+         **({} if mynn_coefficients is None else {"mynn_coefficients": mynn_coefficients})
+     )
+     out = _unflatten_batch_to_columns(out_b, ny, nx)
+-    return _with_mynn_pblh(_state_from_mynn_output(
++    return _mynn_keep_inactive(state_entry, _with_mynn_pblh(_state_from_mynn_output(
+         state, out, theta_output_is_dry=_mynn_column_uses_wrf_phy_prep(grid)
+-    ), pblh_b)
++    ), pblh_b))
++
++
++def _mynn_keep_inactive(entry: State, after: State) -> State:
++    """GPUWRF_ACTIVE_COLUMNS: MYNN ran on the active columns only (mynn_pbl._active_mynn_columns); the others keep
++    every mass-point leaf as it entered (theta, moisture, TKE/QKE and its memory, PBLH). Off: ``after`` itself."""
++
++    from gpuwrf.physics import active_columns
++    return active_columns.keep_inactive(entry, after) if active_columns.enabled() else after
++
++
++def _mynn_zero_inactive(rate):
++    """GPUWRF_ACTIVE_COLUMNS: a MYNN mass-point source rate with the inactive columns' 0. Off: ``rate`` itself."""
++
++    from gpuwrf.physics import active_columns
++    return active_columns.zero_inactive(rate) if active_columns.enabled() else rate
+ 
+ 
+ def _with_mynn_pblh(state: State, pblh_b) -> State:
+@@ -3016,8 +3032,12 @@ def mynn_adapter_with_source_leaves(
+     helper returns those raw source rates so the runtime can build the WRF
+     ``DryPhysicsTendencies.t_tendf`` source without treating an aggregate
+     multi-scheme state delta as a dry source.
++
++    GPUWRF_ACTIVE_COLUMNS: the columns the mask leaves out keep their State (:func:`_mynn_keep_inactive`) and get 0
++    for every source rate.
+     """
+ 
++    state_entry = state
+     state = _mynn_state_with_first_call_qke(
+         state, grid, first_timestep, restart=restart, cycling=cycling,
+         **({} if mynn_coefficients is None or "alp1" not in mynn_coefficients else {"alp1": mynn_coefficients["alp1"]})
+@@ -3072,15 +3092,15 @@ def mynn_adapter_with_source_leaves(
+             jnp.concatenate((tracer_kh, jnp.zeros_like(tracer_kh[:1]))),
+             jnp.concatenate((tracer_km, jnp.zeros_like(tracer_km[:1]))), dt)
+     return MynnPBLSourceLeaves(
+-        state=_with_mynn_pblh(_state_from_mynn_output(
++        state=_mynn_keep_inactive(state_entry, _with_mynn_pblh(_state_from_mynn_output(
+             state, out, theta_output_is_dry=_mynn_column_uses_wrf_phy_prep(grid)
+-        ), pblh_b),
+-        rthblten=rthblten,
+-        rqvblten=rqvblten,
+-        rublten=rublten,
+-        rvblten=rvblten,
+-        rqcblten=rqcblten,
+-        rqiblten=rqiblten,
++        ), pblh_b)),
++        rthblten=_mynn_zero_inactive(rthblten),
++        rqvblten=_mynn_zero_inactive(rqvblten),
++        rublten=_mynn_zero_inactive(rublten),
++        rvblten=_mynn_zero_inactive(rvblten),
++        rqcblten=_mynn_zero_inactive(rqcblten),
++        rqiblten=_mynn_zero_inactive(rqiblten),
+         tracer_tendencies=tracer_tendencies,
+     )
+ 
+diff --git a/src/gpuwrf/diagnostics/wmean.py b/src/gpuwrf/diagnostics/wmean.py
+new file mode 100644
+index 00000000..86d8df28
+--- /dev/null
++++ b/src/gpuwrf/diagnostics/wmean.py
+@@ -0,0 +1,86 @@
++"""The vertical wind averaged over a window of steps, in 3-D (history field W_AVG), with its spread (W_SD) and the
++surface heat flux's mean and spread over the same steps (HFX_AVG, HFX_SD): opt-in, GPUWRF_W_MEAN=1.
++
++WRF's own W_MEAN is 2-D (eta 0.5 to 0.8) and hourly. A soaring forecast wants the lift in the boundary layer as it
++holds over a few minutes, not one step's turbulent eddies: the mean of w at every level over the last
++GPUWRF_W_MEAN_MINUTES minutes (default 15) of steps, written with each history frame. How much w swings about that
++mean at each level over the same steps (W_SD, its standard deviation) is the resolved eddies' strength there: steady
++lift (a convergence line, the air up a slope) has a large mean and a small spread, drifting convection the reverse.
++The ground's heat flux over the window (HFX_AVG, HFX_SD: the instant's HFX is one step's) says whether the sun that
++feeds the thermals held or came and went under passing cloud.
++
++Carry: (sum of w, sum of w squared, the steps' count, sum of HFX, sum of HFX squared) over the window's steps, w's
++own staggered shape and REAL, HFX the ground's; the HFX sums None where the state carries no HFX. A step k (1-based,
++the engine's step_index) that starts a window ((k - 1) mod n == 0, n = round(window / dt)) restarts the sums at its
++own values; the others add theirs. A frame written at the end of step m n (WRF writes history before the next solve)
++has the window ending at the frame. With the switch off nothing is carried (no device leaves) and the step's program
++is unchanged. Restarts don't carry it: a run that checkpoints with it on is refused.
++"""
++import os
++
++import jax.numpy as jnp
++
++
++def enabled() -> bool:
++    return os.environ.get("GPUWRF_W_MEAN", "0").strip().lower() in {"1", "true", "yes", "on"}
++
++
++def window_minutes() -> float:
++    m = float(os.environ.get("GPUWRF_W_MEAN_MINUTES", "15"))
++    if not m > 0:
++        raise ValueError("GPUWRF_W_MEAN_MINUTES must be positive")
++    return m
++
++
++def hfx_of(carry):
++    """The step's surface heat flux (W m-2): the state's own HFX, else the history diagnostics'; None without."""
++    h = getattr(getattr(carry, "state", None), "hfx", None)
++    if h is None:
++        h = getattr(getattr(carry, "history_diagnostics", None), "hfx", None)
++    return h
++
++
++def seed(state, hfx=None):
++    w = jnp.asarray(state.w, jnp.float32)
++    if hfx is None:
++        hfx = getattr(state, "hfx", None)
++    h = None if hfx is None else jnp.zeros(jnp.shape(hfx), jnp.float32)
++    return (jnp.zeros_like(w), jnp.zeros_like(w), jnp.zeros((), jnp.float32), h, None if h is None else jnp.zeros_like(h))
++
++
++def steps_per_window(dt) -> int:
++    n = int(round(window_minutes() * 60.0 / float(dt)))
++    if n < 1:
++        raise ValueError(f"GPUWRF_W_MEAN_MINUTES shorter than a step ({dt} s)")
++    return n
++
++
++def update(carry, w, step_index, dt, hfx=None):
++    total, total2, count, hsum, hsum2 = carry
++    n = steps_per_window(dt)
++    k = jnp.asarray(step_index, jnp.int32)
++    start = jnp.mod(k - 1, n) == 0
++    w = jnp.asarray(w, jnp.float32)
++    total = jnp.where(start, w, total + w)
++    total2 = jnp.where(start, w * w, total2 + w * w)
++    count = jnp.where(start, jnp.float32(1), count + jnp.float32(1))
++    if hsum is not None and hfx is not None:
++        h = jnp.asarray(hfx, jnp.float32).reshape(hsum.shape)
++        hsum = jnp.where(start, h, hsum + h)
++        hsum2 = jnp.where(start, h * h, hsum2 + h * h)
++    return (total, total2, count, hsum, hsum2)
++
++
++def _mean_sd(s, s2, n):
++    m = s / n
++    return m, jnp.sqrt(jnp.maximum(s2 / n - m * m, 0.0))
++
++
++def history_fields(carry):
++    total, total2, count, hsum, hsum2 = carry
++    n = jnp.maximum(count, jnp.float32(1))
++    m, sd = _mean_sd(total, total2, n)
++    out = {"W_AVG": m, "W_SD": sd}
++    if hsum is not None:
++        out["HFX_AVG"], out["HFX_SD"] = _mean_sd(hsum, hsum2, n)
++    return out
+diff --git a/src/gpuwrf/integration/nested_pipeline.py b/src/gpuwrf/integration/nested_pipeline.py
+index 3ada64da..086235c9 100644
+--- a/src/gpuwrf/integration/nested_pipeline.py
++++ b/src/gpuwrf/integration/nested_pipeline.py
+@@ -3385,6 +3385,9 @@ class _PerDomainWrfoutWriter:
+             if getattr(carry,"nwp_diagnostics",None) is not None:
+                 from gpuwrf.diagnostics.nwp import history_fields as nwp_history_fields
+                 diagnostics=dict(diagnostics or {},**nwp_history_fields(carry.nwp_diagnostics))
++            if getattr(carry,"w_mean",None) is not None:
++                from gpuwrf.diagnostics.wmean import history_fields as w_mean_history_fields
++                diagnostics=dict(diagnostics or {},**{k:np.asarray(v) for k,v in w_mean_history_fields(carry.w_mean).items()})
+             if getattr(carry,"afwa_diagnostics",None) is not None:
+                 # AFWA severe WSPD10MAX (refused together with nwp_diagnostics: one owner).
+                 from gpuwrf.diagnostics.afwa import history_fields as afwa_history_fields
+diff --git a/src/gpuwrf/io/wrfout_writer.py b/src/gpuwrf/io/wrfout_writer.py
+index ac38ae81..86bd70e8 100644
+--- a/src/gpuwrf/io/wrfout_writer.py
++++ b/src/gpuwrf/io/wrfout_writer.py
+@@ -1408,6 +1408,11 @@ for _name,_units,_description in (
+ ):
+     WRFOUT_VARIABLE_SPECS[_name]=_spec(_name,XY,"XY ",_description,_units,coordinates="XLONG XLAT XTIME")
+ WRFOUT_VARIABLE_SPECS["REFL_10CM"]=_spec("REFL_10CM",XYZ,"XYZ","Radar reflectivity (lamda = 10 cm)","dBZ",coordinates="XLONG XLAT XTIME")
++# GPUWRF_W_MEAN=1 (diagnostics/wmean.py): w averaged over the window's steps, on its own staggered levels.
++WRFOUT_VARIABLE_SPECS["W_AVG"]=_spec("W_AVG",W_XYZ,"XYZ","z-wind component averaged over the window's steps","m s-1",stagger="Z",coordinates="XLONG XLAT XTIME")
++WRFOUT_VARIABLE_SPECS["W_SD"]=_spec("W_SD",W_XYZ,"XYZ","z-wind component's standard deviation over the window's steps","m s-1",stagger="Z",coordinates="XLONG XLAT XTIME")
++WRFOUT_VARIABLE_SPECS["HFX_AVG"]=_spec("HFX_AVG",XY,"XY ","upward heat flux at the surface averaged over the window's steps","W m-2",coordinates="XLONG XLAT XTIME")
++WRFOUT_VARIABLE_SPECS["HFX_SD"]=_spec("HFX_SD",XY,"XY ","upward heat flux at the surface's standard deviation over the window's steps","W m-2",coordinates="XLONG XLAT XTIME")
+ 
+ from gpuwrf.io.mynn_budget_history import METADATA as MYNN_BUDGET_METADATA, inactive_package_history as _inactive_mynn_history
+ for _name,(_description,_units,_stagger) in MYNN_BUDGET_METADATA.items():
+@@ -2206,6 +2211,14 @@ def prepare_wrfout_payload(
+                     if name == "HFX_FDDA" and not np.isfinite(_host_materialized_value(diagnostics[name])).all():
+                         raise ValueError("nonfinite FDDA history field HFX_FDDA")
+                     fields[name] = _coerce_array(name, diagnostics[name], (nz, ny, nx))
++            for _wname, _wshape in (("W_AVG", (nz + 1, ny, nx)), ("W_SD", (nz + 1, ny, nx)), ("HFX_AVG", (ny, nx)), ("HFX_SD", (ny, nx))):
++                # The opt-in window statistics (gpuwrf.diagnostics.wmean): w's mean and spread on its own staggered
++                # levels, the ground's heat flux's.
++                if (requested_names is None or _wname in requested_names) and _wname in diagnostics:
++                    value = _host_materialized_value(diagnostics[_wname])
++                    if not np.isfinite(value).all():
++                        raise ValueError(f"nonfinite history field {_wname}")
++                    fields[_wname] = _coerce_array(_wname, value, _wshape)
+             for name in ("DUSFCG", "DVSFCG", *GODDARD_SURFACE_FIELDS):
+                 if (requested_names is None or name in requested_names) and name in diagnostics:
+                     fields[name] = _coerce_array(name, diagnostics[name], (ny, nx))
+@@ -2395,7 +2408,7 @@ def write_prepared_wrfout(
+                 write_order = OPERATIONAL_WRFOUT_VARIABLES
+             write_order = (*write_order, *(name for name in ("U10E", "V10E", "QC_BL", "QI_BL", "CLDFRA_BL", *ONLINE_SURFACE_FIELDS, "REFL_10CM", *SOLAR_SURFACE_FIELDS, *GODDARD_SURFACE_FIELDS, *GODDARD_NATIVE_FLUXES,
+                                          "CWM", "QRIMEF", "F_ICE_PHY", "F_RAIN_PHY", "F_RIMEF_PHY",
+-                                         "RE_CLOUD_GSFC", "RE_RAIN_GSFC", "RE_ICE_GSFC", "RE_SNOW_GSFC", "RE_GRAUPEL_GSFC", "RE_HAIL_GSFC", "PHYS_TOT", "QNWFA2D", "QNIFA2D")
++                                         "RE_CLOUD_GSFC", "RE_RAIN_GSFC", "RE_ICE_GSFC", "RE_SNOW_GSFC", "RE_GRAUPEL_GSFC", "RE_HAIL_GSFC", "PHYS_TOT", "QNWFA2D", "QNIFA2D", "W_AVG", "W_SD", "HFX_AVG", "HFX_SD")
+                                          if name in prepared.fields and name not in write_order))
+             write_order = (*write_order, *(name for name in _MP_HISTORY_FIELDS.get(
+                 int(_lookup(prepared.namelist, "mp_physics", 0)), ())
+diff --git a/src/gpuwrf/physics/active_columns.py b/src/gpuwrf/physics/active_columns.py
+new file mode 100644
+index 00000000..12802162
+--- /dev/null
++++ b/src/gpuwrf/physics/active_columns.py
+@@ -0,0 +1,332 @@
++"""Column physics on the active columns only: opt-in, GPUWRF_ACTIVE_COLUMNS=<file>.
++
++A rectangular grid round a coast carries open ocean nobody forecasts for. The dynamics has to step every cell (the
++waves, fronts and the sea breeze's return flow cross the coast with no seam), but the column physics need not: no
++column-physics operation couples columns (column_tiling.py's identity contract), so the active columns can be
++gathered into a compact batch, the scheme run on those alone and its results scattered back. Each active column's
++physics is the same arithmetic as on the whole grid; only the batch is narrower.
++
++The file: a ``.npy`` holding ONE boolean 2-D mask, or a ``.npz`` holding one per domain (any key names, e.g. d01,
++d02); each mask is the domain's mass grid (ny, nx), True where the column is active. A call site finds its domain's
++mask by its column count ny*nx (the flattened batches know no more), so two masks of one size are refused. A domain
++whose size no mask has, or whose mask is all True, runs every column exactly as without the switch. The indices are
++fixed for a run (host numpy, baked into the program as constants), so shapes are static and the program compiles
++once. With the switch unset nothing here is called and every program is unchanged. The AOT key hashes the file's
++contents with its path (runtime/aot_cheap_key.py), so a changed mask never loads an old program.
++
++What an inactive column keeps (each scheme's site says so too):
++- Thompson (mp 8, and every microphysics through _microphysics_interior_only): its state unchanged (hydrometeors,
++  numbers, theta, the precipitation accumulators, effective radii); this step's surface precipitation 0.
++- MYNN-EDMF (bl 5): its state unchanged (theta, qv, qc, qi, numbers, TKE/QKE and its memory, PBLH: the last value it
++  had); the tendencies RTHBLTEN, RQVBLTEN, RUBLTEN, RVBLTEN (and RQC/RQI) 0; the C-grid winds get no increment from
++  it (a face between an active and an inactive column gets half its active neighbour's, as WRF's A2C average does).
++- RRTMG LW and SW (ra 4): every output 0 (heating rates, so no radiative tendency; the fluxes, so SWDOWN, GLW, OLR
++  and the like read 0 in the history there).
++- The surface layer with Noah-MP (sf_sfclay 5, sf_surface 4, one call): the State's surface leaves unchanged (UST,
++  HFX, QFX, the flux handles, TSK, ZNT, QSFC: their initial or last values), the land carry unchanged; its history
++  fields (T2, Q2, U10, V10, HFX, LH, PSFC...) 0. Inactive columns are open ocean, where Noah-MP itself computes
++  nothing: only the water branch of the surface layer is skipped there.
++Masked fields in the history over inactive columns are therefore not forecasts; a reader masks them.
++"""
++
++from __future__ import annotations
++
++import functools
++import hashlib
++import os
++from typing import Any, Callable
++
++import jax
++import jax.numpy as jnp
++import numpy as np
++
++__all__ = ["enabled", "file_digest", "index_for", "mask2d_for", "apply", "keep_inactive", "keep_inactive_tree",
++           "zero_inactive", "zero_inactive_tree", "fdda_weight", "weight_fdda_sources"]
++
++ENV = "GPUWRF_ACTIVE_COLUMNS"
++FDDA_ENV = "GPUWRF_FDDA_WEIGHT"
++
++
++def _path(env: str = ENV) -> str | None:
++    value = os.environ.get(env, "").strip()
++    return value or None
++
++
++def enabled() -> bool:
++    return _path() is not None
++
++
++def file_digest(path: str) -> str:
++    h = hashlib.sha256()
++    with open(path, "rb") as f:
++        for chunk in iter(lambda: f.read(1 << 20), b""):
++            h.update(chunk)
++    return h.hexdigest()
++
++
++def _load_arrays(path: str) -> dict[str, np.ndarray]:
++    with open(path, "rb") as f:
++        data = np.load(f, allow_pickle=False)
++        if isinstance(data, np.ndarray):
++            return {"": np.asarray(data)}
++        try:
++            return {k: np.asarray(data[k]) for k in data.files}
++        finally:
++            data.close()
++
++
++@functools.lru_cache(maxsize=8)
++def _masks(path: str, digest: str) -> dict[int, np.ndarray]:
++    del digest  # (the cache key: a file rewritten in place is read again)
++    out: dict[int, np.ndarray] = {}
++    for key, mask in _load_arrays(path).items():
++        if mask.ndim != 2 or mask.dtype != np.bool_:
++            raise ValueError(f"{ENV}: mask {key or '(npy)'} must be a boolean 2-D (ny, nx) array, got "
++                             f"{mask.dtype} {mask.shape}")
++        if not mask.any():
++            raise ValueError(f"{ENV}: mask {key or '(npy)'} has no active column")
++        n = int(mask.size)
++        if n in out:
++            raise ValueError(f"{ENV}: two masks with {n} columns; a call site could not tell them apart")
++        out[n] = mask
++    return out
++
++
++def mask2d_for(ny: int, nx: int) -> np.ndarray | None:
++    """The domain's (ny, nx) mask, or None: switch off, no mask of that size, or every column active."""
++
++    path = _path()
++    if path is None:
++        return None
++    mask = _masks(path, file_digest(path)).get(int(ny) * int(nx))
++    if mask is None or bool(mask.all()):
++        return None
++    if mask.shape != (int(ny), int(nx)):
++        raise ValueError(f"{ENV}: mask of {mask.shape} for a ({ny}, {nx}) grid")
++    return mask
++
++
++def index_for(lead_shape: tuple[int, ...]) -> np.ndarray | None:
++    """Row-major flat indices of the active columns for a batch whose leading (column) axes are ``lead_shape``:
++    (ny, nx) or the flattened (ny*nx,). None when every column runs."""
++
++    path = _path()
++    if path is None:
++        return None
++    n = 1
++    for d in lead_shape:
++        n *= int(d)
++    mask = _masks(path, file_digest(path)).get(n)
++    if mask is None or bool(mask.all()):
++        return None
++    if len(lead_shape) == 2 and tuple(int(d) for d in lead_shape) != mask.shape:
++        raise ValueError(f"{ENV}: mask of {mask.shape} for a {tuple(lead_shape)} batch")
++    return np.flatnonzero(mask.reshape(-1)).astype(np.int32)
++
++
++def _is_columns(a: Any, lead: tuple[int, ...]) -> bool:
++    return hasattr(a, "shape") and len(a.shape) >= len(lead) and tuple(a.shape[:len(lead)]) == lead
++
++
++def _compact_lead(lead: tuple[int, ...], nact: int) -> tuple[int, ...]:
++    """The compact batch's leading axes: a grid of one row (1, nact) for a (ny, nx) grid, so every scheme sees the
++    ranks it was written for; (nact,) for a flattened batch."""
++    return (1, nact) if len(lead) == 2 else (nact,)
++
++
++def _gather(tree: Any, lead: tuple[int, ...], idx: np.ndarray) -> Any:
++    ncol = int(np.prod(lead))
++    clead = _compact_lead(lead, int(idx.size))
++
++    def leaf(a):
++        if not _is_columns(a, lead):
++            return a
++        a = jnp.asarray(a)
++        rest = tuple(a.shape[len(lead):])
++        return jnp.take(a.reshape((ncol,) + rest), idx, axis=0).reshape(clead + rest)
++
++    return jax.tree_util.tree_map(leaf, tree)
++
++
++def _is_compact(a: Any, clead: tuple[int, ...]) -> bool:
++    return hasattr(a, "shape") and len(a.shape) >= len(clead) and tuple(a.shape[:len(clead)]) == clead
++
++
++def _zeros_full(compact: Any, lead: tuple[int, ...], nact: int) -> Any:
++    clead = _compact_lead(lead, nact)
++
++    def leaf(a):
++        if _is_compact(a, clead):
++            return jnp.zeros(lead + tuple(a.shape[len(clead):]), a.dtype)
++        return a
++
++    return jax.tree_util.tree_map(leaf, compact)
++
++
++def _scatter(compact: Any, fill: Any, lead: tuple[int, ...], idx: np.ndarray) -> Any:
++    ncol = int(np.prod(lead))
++    nact = int(idx.size)
++    clead = _compact_lead(lead, nact)
++
++    def leaf(c, f):
++        if not _is_compact(c, clead):
++            return c
++        f = jnp.asarray(f)
++        rest = tuple(c.shape[len(clead):])
++        if tuple(f.shape) != lead + rest:
++            raise ValueError(f"{ENV}: fill {f.shape} does not match {lead + rest}")
++        flat = f.reshape((ncol,) + rest).astype(c.dtype)
++        c = jnp.asarray(c).reshape((nact,) + rest)
++        return flat.at[idx].set(c, unique_indices=True, indices_are_sorted=True).reshape(lead + rest)
++
++    return jax.tree_util.tree_map(leaf, compact, fill)
++
++
++def apply(fn: Callable[[Any], Any], tree: Any, *, lead_shape: tuple[int, ...],
++          fill: Callable[[Any, Any], Any] | None = None) -> Any:
++    """``fn(tree)`` on the active columns only.
++
++    ``tree``: the scheme's inputs, every per-column leaf with ``lead_shape`` as its leading axes (others, e.g.
++    scalars and tables, pass whole). The active columns reach ``fn`` as a grid of one row, (1, nact) in place of
++    (ny, nx), or as (nact,) for a flattened (ny*nx,) batch; ``fn`` must return its per-column leaves with those
++    leading axes. Returns the full-width outputs: the active columns ``fn``'s, the inactive ones
++    ``fill(tree, zeros)``'s, where ``zeros`` is the full-width zero tree of the outputs (the default fill).
++    """
++
++    lead = tuple(int(d) for d in lead_shape)
++    idx = index_for(lead)
++    if idx is None:
++        return fn(tree)
++    compact_out = fn(_gather(tree, lead, idx))
++    full = _zeros_full(compact_out, lead, int(idx.size))
++    if fill is not None:
++        full = fill(tree, full)
++    return _scatter(compact_out, full, lead, idx)
++
++
++def _mass_mask(ny: int, nx: int):
++    mask = mask2d_for(ny, nx)
++    return None if mask is None else jnp.asarray(mask)
++
++
++def keep_inactive(before: Any, after: Any) -> Any:
++    """``after`` with every mass-point leaf (``(..., ny, nx)``) taken from ``before`` in the inactive columns: the
++    scheme left them exactly as they were. Staggered leaves (u, v faces) pass as ``after`` has them."""
++
++    if not enabled() or after is before:
++        return after
++    ny, nx = (int(n) for n in before.theta.shape[-2:])
++    mask = _mass_mask(ny, nx)
++    if mask is None:
++        return after
++    updates = {}
++    for name in type(after).__slots__:
++        new = getattr(after, name)
++        old = getattr(before, name)
++        if new is old or new is None or old is None or not hasattr(new, "shape"):
++            continue
++        if tuple(new.shape[-2:]) != (ny, nx) or tuple(jnp.shape(old)) != tuple(new.shape):
++            continue
++        updates[name] = jnp.where(mask, new, jnp.asarray(old, dtype=new.dtype))
++    return after.replace(**updates) if updates else after
++
++
++def keep_inactive_tree(before: Any, after: Any, shape: tuple[int, int]) -> Any:
++    """:func:`keep_inactive` for any pytree of the same structure (e.g. the Noah-MP land carry): its ``(..., ny,
++    nx)`` leaves taken from ``before`` in the inactive columns."""
++
++    mask = _mass_mask(*shape) if enabled() else None
++    if mask is None or after is before:
++        return after
++
++    def leaf(new, old):
++        if not hasattr(new, "shape") or tuple(new.shape[-2:]) != tuple(shape) or jnp.shape(old) != new.shape:
++            return new
++        return jnp.where(mask, new, jnp.asarray(old, dtype=new.dtype))
++
++    return jax.tree_util.tree_map(leaf, after, before)
++
++
++def zero_inactive_tree(tree: Any, shape: tuple[int, int]) -> Any:
++    """Every ``(..., ny, nx)`` leaf of ``tree`` with its inactive columns 0."""
++
++    mask = _mass_mask(*shape) if enabled() else None
++    if mask is None:
++        return tree
++
++    def leaf(a):
++        if not hasattr(a, "shape") or tuple(a.shape[-2:]) != tuple(shape):
++            return a
++        return jnp.where(mask, a, jnp.zeros((), a.dtype))
++
++    return jax.tree_util.tree_map(leaf, tree)
++
++
++def zero_inactive(field: Any) -> Any:
++    """A mass-point field (``(..., ny, nx)``) with its inactive columns 0 (None passes)."""
++
++    if field is None or not enabled():
++        return field
++    ny, nx = (int(n) for n in jnp.shape(field)[-2:])
++    mask = _mass_mask(ny, nx)
++    if mask is None:
++        return field
++    return jnp.where(mask, field, jnp.zeros((), jnp.asarray(field).dtype))
++
++
++# --- the open ocean's nudging weight (GPUWRF_FDDA_WEIGHT) -----------------------------------------------------------
++
++@functools.lru_cache(maxsize=8)
++def _weights(path: str, digest: str) -> dict[int, np.ndarray]:
++    del digest
++    out: dict[int, np.ndarray] = {}
++    for key, w in _load_arrays(path).items():
++        if w.ndim != 2 or not np.issubdtype(w.dtype, np.floating):
++            raise ValueError(f"{FDDA_ENV}: weight {key or '(npy)'} must be a float 2-D (ny, nx) array")
++        if not (np.isfinite(w).all() and w.min() >= 0.0 and w.max() <= 1.0):
++            raise ValueError(f"{FDDA_ENV}: weight {key or '(npy)'} must lie in [0, 1]")
++        if int(w.size) in out:
++            raise ValueError(f"{FDDA_ENV}: two weights with {w.size} columns")
++        out[int(w.size)] = w
++    return out
++
++
++def fdda_weight_enabled() -> bool:
++    return _path(FDDA_ENV) is not None
++
++
++def fdda_weight(ny: int, nx: int) -> np.ndarray | None:
++    """The domain's grid-nudging weight on the mass grid, or None (switch off, or no weight of that size)."""
++
++    path = _path(FDDA_ENV)
++    if path is None:
++        return None
++    w = _weights(path, file_digest(path)).get(int(ny) * int(nx))
++    if w is None:
++        return None
++    if w.shape != (int(ny), int(nx)):
++        raise ValueError(f"{FDDA_ENV}: weight of {w.shape} for a ({ny}, {nx}) grid")
++    return w
++
++
++def weight_fdda_sources(sources):
++    """Grid FDDA's (ru, rv, t, qv) sources times the 2-D weight: mass points by w, u faces by the mean of the two
++    mass points beside them (the edge faces by their one), v faces likewise. Unchanged when no weight applies."""
++
++    ru, rv, rt, rq = sources
++    ny, nx = (int(n) for n in jnp.shape(rt)[-2:])
++    w = fdda_weight(ny, nx)
++    if w is None:
++        return sources
++    wu = np.empty((ny, nx + 1), w.dtype)
++    wu[:, 1:-1] = 0.5 * (w[:, 1:] + w[:, :-1])
++    wu[:, 0], wu[:, -1] = w[:, 0], w[:, -1]
++    wv = np.empty((ny + 1, nx), w.dtype)
++    wv[1:-1] = 0.5 * (w[1:] + w[:-1])
++    wv[0], wv[-1] = w[0], w[-1]
++
++    def times(a, ww):
++        a = jnp.asarray(a)
++        return a * jnp.asarray(ww, a.dtype)
++
++    return times(ru, wu), times(rv, wv), times(rt, w), times(rq, w)
+diff --git a/src/gpuwrf/physics/mynn_pbl.py b/src/gpuwrf/physics/mynn_pbl.py
+index 8356a69b..53e96d5d 100644
+--- a/src/gpuwrf/physics/mynn_pbl.py
++++ b/src/gpuwrf/physics/mynn_pbl.py
+@@ -2255,15 +2255,8 @@ def step_mynn_pbl_column(
+     MYNN-EDMF mass-flux nonlocal scalar transport (``s_awqv``/``s_awthl``); ``dx``
+     is the horizontal grid spacing (m) used by the plume sizing."""
+ 
+-    if _env_bool("GPUWRF_MYNN_FP32_COLUMNS", False):
+-        from gpuwrf.kernels.phys_mynn_columns import step_mynn_columns_native
+-        return step_mynn_columns_native(state, dt, debug=debug, surface=surface,
+-                                        edmf=edmf, dx=dx, cloudpdf=cloudpdf, **_sqfac_kwargs(sqfac),
+-                                        **({} if mynn_coefficients is None else {"mynn_coefficients": mynn_coefficients}))[0]
+-    if mynn_coefficients is not None:
+-        raise ValueError("runtime MYNN coefficients require native FP32 columns")
+-    next_state, _pblh = _tiled_mynn_step(state, dt, debug, surface, edmf, dx, cloudpdf, **_sqfac_kwargs(sqfac))
+-    return next_state
++    return _active_mynn_columns(_step_mynn_pbl_column_with_pblh_all, state, surface, dt=dt, debug=debug, edmf=edmf,
++                                dx=dx, cloudpdf=cloudpdf, sqfac=sqfac, mynn_coefficients=mynn_coefficients)[0]
+ 
+ 
+ @partial(jax.jit, static_argnames=("dt", "debug", "edmf", "dx", "cloudpdf"))
+@@ -2278,6 +2271,31 @@ def step_mynn_pbl_column_with_pblh(
+     ``edmf``/``dx`` enable + size the EDMF mass-flux transport (see
+     :func:`step_mynn_pbl_column`)."""
+ 
++    return _active_mynn_columns(_step_mynn_pbl_column_with_pblh_all, state, surface, dt=dt, debug=debug, edmf=edmf,
++                                dx=dx, cloudpdf=cloudpdf, sqfac=sqfac, mynn_coefficients=mynn_coefficients)
++
++
++def _active_mynn_columns(step, state, surface, **kwargs):
++    """``step(state, surface=surface, **kwargs)`` -> (state, pblh, ...) on the active columns only when
++    GPUWRF_ACTIVE_COLUMNS names a mask of this batch's size (physics/active_columns.py), else on all of them
++    exactly as before. The flat ``(B, nz)`` batch's leading axis is the grid's row-major columns. An inactive
++    column's output state is its input (so every tendency formed from the difference is 0) and its PBLH (and any
++    further output) 0; the adapters keep the State's own PBLH there (physics_couplers)."""
++
++    from gpuwrf.physics import active_columns
++    if not active_columns.enabled():
++        return step(state, surface=surface, **kwargs)
++    lead = (int(jnp.shape(state.theta)[0]),)
++
++    def fill(full_in, zeros):
++        return (full_in[0], *zeros[1:])
++
++    return active_columns.apply(lambda t: step(t[0], surface=t[1], **kwargs), (state, surface),
++                                lead_shape=lead, fill=fill)
++
++
++def _step_mynn_pbl_column_with_pblh_all(state, *, dt, debug=False, surface=None, edmf=False, dx=1000.0, cloudpdf=2,
++                                        sqfac=None, mynn_coefficients=None):
+     if _env_bool("GPUWRF_MYNN_FP32_COLUMNS", False):
+         from gpuwrf.kernels.phys_mynn_columns import step_mynn_columns_native
+         return step_mynn_columns_native(state, dt, debug=debug, surface=surface,
+diff --git a/src/gpuwrf/physics/noahmp_coupler.py b/src/gpuwrf/physics/noahmp_coupler.py
+index 347241e4..7b8a0f14 100644
+--- a/src/gpuwrf/physics/noahmp_coupler.py
++++ b/src/gpuwrf/physics/noahmp_coupler.py
+@@ -220,6 +220,31 @@ def _mynn_pbl_surface_density(
+     )
+ 
+ 
++def _active_surface_ok(urban, spp_pattern, lake_bundle) -> bool:
++    """GPUWRF_ACTIVE_COLUMNS applies to the surface step (not with urban, SPP or lake tiles: unqualified)."""
++
++    from gpuwrf.physics import active_columns
++    return active_columns.enabled() and urban is None and spp_pattern is None and lake_bundle is None
++
++
++def _active_noahmp_static(static, shape):
++    """(static, natural indices): with a glacier plan, its natural tiles cut to the active columns (the glacier
++    route then gathers only those); without one, the active columns' flat indices for route_natural_step. Both
++    unchanged/None when no mask has this grid's size."""
++
++    from gpuwrf.physics import active_columns
++    mask = active_columns.mask2d_for(*shape)
++    if mask is None:
++        return static, None
++    active = mask.reshape(-1)
++    plan = getattr(static, "glacier", None)
++    if plan is not None:
++        from dataclasses import replace
++        natural = tuple(i for i in plan.natural_indices if active[i])
++        return static.replace(glacier=replace(plan, natural_indices=natural)), None
++    return static, tuple(int(i) for i in active.nonzero()[0])
++
++
+ def noahmp_surface_adapter(
+     state: Any,
+     land_state: NoahMPLandState,
+@@ -279,6 +304,13 @@ def noahmp_surface_adapter(
+     if multilayer:
+         from gpuwrf.coupling.urban_surface_layer import revised_surface_layer
+         diag, urban_pbl_resistances = revised_surface_layer(state, return_pbl_resistances=True)
++    elif surface_diagnostics is None and _active_surface_ok(urban, spp_pattern, lake_bundle):
++        # GPUWRF_ACTIVE_COLUMNS: the surface layer on the active columns only; the others' diagnostics 0 (the
++        # caller, noahmp_surface_step, keeps their State, land carry and history as they were).
++        from gpuwrf.physics import active_columns
++        diag = active_columns.apply(
++            lambda t: surface_layer_with_diagnostics(t[0], first_timestep=first_timestep, snowh=t[1]),
++            (state, land_state.snowh), lead_shape=tuple(jnp.shape(land_state.snowh)))
+     else:
+         diag = surface_diagnostics if surface_diagnostics is not None else surface_layer_with_diagnostics(
+             state, first_timestep=first_timestep, snowh=land_state.snowh,
+@@ -326,6 +358,13 @@ def noahmp_surface_adapter(
+     cm_seed = _surface(land_state.cm if own_sfcdif else _get(diag, "cm", land_state.cm))
+     land_state = land_state.replace(ch=ch_seed, cm=cm_seed); land_state, forcing, diag, sf = _small_grid_firewall((land_state, forcing, diag, sf), flux_density.shape)
+ 
++    active_natural = None
++    if _active_surface_ok(urban, spp_pattern, lake_bundle) and not any(
++            x is not None for x in (mmf, irrigation, carbon, groundwater, tile_drain)):
++        # GPUWRF_ACTIVE_COLUMNS: Noah-MP's natural tiles on the active columns only, through the glacier route's
++        # own column gather (glacier_surface_hook): an inactive column's land carry stays as it was, its Noah-MP
++        # fluxes 0 (water columns take the surface layer's anyway; noahmp_surface_step keeps the State).
++        static, active_natural = _active_noahmp_static(static, flux_density.shape)
+     if getattr(static,'glacier',None) is not None:
+         if mmf is not None:
+             raise ValueError('MMF glacier coupling is not qualified; use an ice-free domain')
+@@ -354,6 +393,12 @@ def noahmp_surface_adapter(
+         land_kernel = noah_mp_step if options is None else partial(noah_mp_step, options=options)
+         step_result = noahmp_without_lakes(land_kernel,land_state,forcing,static,dt,lake_bundle,
+             energy_params=energy_params,rad_params=rad_params,history=land_history,frozen_land=land_before_surface)
++    elif active_natural is not None:
++        from functools import partial
++        from gpuwrf.coupling.glacier_surface_hook import route_natural_step
++        land_kernel = noah_mp_step if options is None else partial(noah_mp_step, options=options)
++        step_result = route_natural_step(land_kernel, land_state, forcing, static, dt, active_natural,
++                                         energy_params=energy_params, rad_params=rad_params, history=land_history)
+     else:
+         step_result = noah_mp_step(
+             land_state, forcing, static, dt,
+diff --git a/src/gpuwrf/physics/rrtmg_lw.py b/src/gpuwrf/physics/rrtmg_lw.py
+index 2e2c8aec..f06a9188 100644
+--- a/src/gpuwrf/physics/rrtmg_lw.py
++++ b/src/gpuwrf/physics/rrtmg_lw.py
+@@ -3373,6 +3373,26 @@ def _longwave_column_tiled_impl(
+     with_clear_sky: bool = False,
+     column_tile_cols: int | None = None,
+     m9_flux_only: bool = False,
++) -> RRTMGLWColumnResult | RRTMGLWM9FluxResult:
++    """The LW solve, on the active columns only when GPUWRF_ACTIVE_COLUMNS names a mask of this grid's size
++    (physics/active_columns.py), else exactly :func:`_longwave_column_tiled_all`. An inactive column's every output
++    is 0: no heating, no fluxes."""
++
++    from gpuwrf.physics import active_columns
++    if not active_columns.enabled():
++        return _longwave_column_tiled_all(state, tables, debug, with_clear_sky, column_tile_cols, m9_flux_only)
++    return active_columns.apply(
++        lambda s: _longwave_column_tiled_all(s, tables, debug, with_clear_sky, column_tile_cols, m9_flux_only),
++        state, lead_shape=tuple(state.p.shape[:-1]))
++
++
++def _longwave_column_tiled_all(
++    state: RRTMGLWColumnState,
++    tables: RRTMGTableBundle,
++    debug: bool,
++    with_clear_sky: bool = False,
++    column_tile_cols: int | None = None,
++    m9_flux_only: bool = False,
+ ) -> RRTMGLWColumnResult | RRTMGLWM9FluxResult:
+     """Runs the LW solve over fixed-size flattened column tiles."""
+ 
+diff --git a/src/gpuwrf/physics/rrtmg_sw.py b/src/gpuwrf/physics/rrtmg_sw.py
+index ed621144..87d0fe27 100644
+--- a/src/gpuwrf/physics/rrtmg_sw.py
++++ b/src/gpuwrf/physics/rrtmg_sw.py
+@@ -3036,6 +3036,30 @@ def _shortwave_column_tiled_impl(
+     with_clear_sky: bool = False,
+     column_tile_cols: int | None = None,
+     m9_flux_only: bool = False,
++) -> RRTMGSWColumnResult | RRTMGSWM9FluxResult:
++    """The SW solve, on the active columns only when GPUWRF_ACTIVE_COLUMNS names a mask of this grid's size
++    (physics/active_columns.py), else exactly :func:`_shortwave_column_tiled_all`. An inactive column's every output
++    is 0: no heating, no fluxes. The terrain's shading and slopes are worked out on the whole grid before this
++    (the shadows cross columns); each column's share is gathered with it."""
++
++    from gpuwrf.physics import active_columns
++    if not active_columns.enabled():
++        return _shortwave_column_tiled_all(state, tables, debug, topography, with_clear_sky, column_tile_cols,
++                                           m9_flux_only)
++    return active_columns.apply(
++        lambda t: _shortwave_column_tiled_all(t[0], tables, debug, t[1], with_clear_sky, column_tile_cols,
++                                              m9_flux_only),
++        (state, topography), lead_shape=tuple(state.p.shape[:-1]))
++
++
++def _shortwave_column_tiled_all(
++    state: RRTMGSWColumnState,
++    tables: RRTMGTableBundle,
++    debug: bool,
++    topography: RRTMGSWTopographyState | None = None,
++    with_clear_sky: bool = False,
++    column_tile_cols: int | None = None,
++    m9_flux_only: bool = False,
+ ) -> RRTMGSWColumnResult | RRTMGSWM9FluxResult:
+     """Runs the SW solve over fixed-size flattened column tiles."""
+ 
+diff --git a/src/gpuwrf/physics/thompson_column.py b/src/gpuwrf/physics/thompson_column.py
+index 63f89c1d..ea4b0573 100644
+--- a/src/gpuwrf/physics/thompson_column.py
++++ b/src/gpuwrf/physics/thompson_column.py
+@@ -2791,6 +2791,27 @@ def _step_thompson_column_full_impl(state: ThompsonColumnState, dt: float, debug
+ 
+ 
+ def _maybe_tiled_thompson_full(state: ThompsonColumnState, dt: float, debug: bool, return_radar_context=False):
++    """The full Thompson step, on the active columns only when GPUWRF_ACTIVE_COLUMNS names a mask of this grid's
++    size (physics/active_columns.py); otherwise exactly :func:`_maybe_tiled_thompson_all`. An inactive column's
++    output is its input column (state unchanged), its surface precipitation 0, and its radar context (raw qv, ng)
++    its own qv and 0."""
++
++    from gpuwrf.physics import active_columns
++    if not active_columns.enabled():
++        return _maybe_tiled_thompson_all(state, dt, debug, return_radar_context)
++    lead = tuple(jnp.shape(state.qv)[:-1])
++
++    def fill(full_in, zeros):
++        if return_radar_context:
++            out, ppt, (raw_qv, *rest) = zeros
++            return full_in, ppt, (full_in.qv, *rest)
++        return (full_in, zeros[1])
++
++    return active_columns.apply(
++        lambda s: _maybe_tiled_thompson_all(s, dt, debug, return_radar_context), state, lead_shape=lead, fill=fill)
++
++
++def _maybe_tiled_thompson_all(state: ThompsonColumnState, dt: float, debug: bool, return_radar_context=False):
+     """Runs the full Thompson step over fixed-size leading-column tiles.
+ 
+     The production column view (`_thompson_column_from_state`) is laid out
+diff --git a/src/gpuwrf/runtime/aot_cheap_key.py b/src/gpuwrf/runtime/aot_cheap_key.py
+index 601d997f..49197485 100644
+--- a/src/gpuwrf/runtime/aot_cheap_key.py
++++ b/src/gpuwrf/runtime/aot_cheap_key.py
+@@ -1323,6 +1323,12 @@ def global_trace_env_hash() -> str:
+         if trace_env_is_inert(name):
+             continue
+         captured[name] = value
++    for name in ("GPUWRF_ACTIVE_COLUMNS", "GPUWRF_FDDA_WEIGHT"):
++        # A file's path is not its content: the masks and weights are baked into the program as constants, so the
++        # key carries the file's digest too (a file rewritten in place never loads the old program).
++        if captured.get(name, "").strip():
++            from gpuwrf.physics.active_columns import file_digest
++            captured[name] = f"{captured[name]}#sha256={file_digest(captured[name].strip())}"
+     payload = {
+         "gpuwrf_env": captured,
+         # Loop mode is AOT-gating (only 'fori' is eligible); resolve explicitly.
+diff --git a/src/gpuwrf/runtime/operational_mode.py b/src/gpuwrf/runtime/operational_mode.py
+index cae86880..3524995b 100644
+--- a/src/gpuwrf/runtime/operational_mode.py
++++ b/src/gpuwrf/runtime/operational_mode.py
+@@ -8277,6 +8277,10 @@ def _initial_carry_for_run(state: State, namelist: OperationalNamelist) -> Opera
+             result=result.replace(nwp_diagnostics=seed_nwp(enforced))
+         if namelist.do_radar_ref or int(namelist.mp_physics) in (9,18,19,21,22,50,51,52,53,55):
+             result=result.replace(radar_reflectivity=jnp.zeros_like(enforced.qv,dtype=jnp.float32))
++    from gpuwrf.diagnostics import wmean
++    if wmean.enabled():
++        wmean.steps_per_window(namelist.dt_s)  # (refused here, not mid-run, when the window is shorter than a step)
++        result=result.replace(w_mean=wmean.seed(enforced,wmean.hfx_of(result)))
+     if namelist.afwa_severe_opt:
+         from gpuwrf.diagnostics.afwa import seed_afwa, validate_options as validate_afwa
+         from gpuwrf.coupling.kf_rk import kf_tend_rk_enabled
+@@ -8965,8 +8969,14 @@ def _microphysics_interior_only(
+     precipitation and no diabatic heating; its values come from the lateral
+     boundary forcing alone.  Column physics is independent per column, so the
+     interior is exactly the unrestricted adapter result.
++
++    GPUWRF_ACTIVE_COLUMNS (physics/active_columns.py): the columns the mask leaves out keep every mass-point leaf
++    as it was too (Thompson ran on the active columns only; this makes the fill exact for every scheme).
+     """
+ 
++    from gpuwrf.physics import active_columns
++    if active_columns.enabled():
++        after = active_columns.keep_inactive(before, after)
+     sz = _microphysics_spec_zone(namelist)
+     if sz <= 0 or after is before:
+         return after
+@@ -11465,6 +11475,9 @@ def _physics_boundary_step_in_window(
+     if final_carry.nwp_diagnostics is not None:
+         from gpuwrf.diagnostics.online import after_step
+         final_carry=after_step(final_carry,namelist,step_index,nwp_held_inputs)
++    if getattr(final_carry,"w_mean",None) is not None:
++        from gpuwrf.diagnostics import wmean
++        final_carry=final_carry.replace(w_mean=wmean.update(final_carry.w_mean,final_carry.state.w,step_index,namelist.dt_s,wmean.hfx_of(final_carry)))
+     if final_carry.afwa_diagnostics is not None:
+         # WRF diagnostics_driver after all RK steps: step-start u_phy/v_phy (phy_prep RK1),
+         # grid%z of moist_physics_prep_em (afwa_ph), this step's U10/V10 and precipitation.
+diff --git a/src/gpuwrf/runtime/operational_state.py b/src/gpuwrf/runtime/operational_state.py
+index cf779503..6a38695b 100644
+--- a/src/gpuwrf/runtime/operational_state.py
++++ b/src/gpuwrf/runtime/operational_state.py
+@@ -222,6 +222,8 @@ class OperationalCarry:
+     mynn_budget: Any = field(default=None)
+     # &afwa afwa_severe_opt=1: resident WSPD10MAX maximum (diagnostics.afwa); None has no leaves.
+     afwa_diagnostics: Any = field(default=None)
++    # GPUWRF_W_MEAN=1: w summed over the window's steps and their count (diagnostics/wmean.py); None when off.
++    w_mean: Any = field(default=None)
+ 
+ 
+     # SSiB WRF soil/canopy + complete multilayer snow and held radiation.
+@@ -234,7 +236,7 @@ class OperationalCarry:
+     def tree_flatten(self):
+         values = tuple(getattr(self, name) for name in self.__dataclass_fields__)
+         # Drop only trailing inactive appended groups, preserving the main prefix.
+-        for name in ('afwa_diagnostics','mynn_budget','taod5502d','aerod','cu_forcing','noahmp_tile_drain','noahmp_groundwater','noahmp_carbon',
++        for name in ('w_mean','afwa_diagnostics','mynn_budget','taod5502d','aerod','cu_forcing','noahmp_tile_drain','noahmp_groundwater','noahmp_carbon',
+                      'noahmp_irrigation','sst_skin','gfdl_radiation','noahmp_mmf'):
+             if getattr(self,name) is not None:
+                 break
+diff --git a/tests/test_active_columns.py b/tests/test_active_columns.py
+new file mode 100644
+index 00000000..15d3afc3
+--- /dev/null
++++ b/tests/test_active_columns.py
+@@ -0,0 +1,255 @@
++"""GPUWRF_ACTIVE_COLUMNS (physics/active_columns.py): column physics on the active columns only.
++
++Against the unpatched path (the switch unset) on the engine's own column fixtures, tiled into a small grid with
++every column made distinct:
++(a) a mask with every column active runs exactly the unpatched program (bitwise);
++(b) with some columns inactive, the active columns' outputs equal the full run's for those columns;
++(c) the inactive columns get exactly the documented fill (input state, or 0).
++Plus the mask file's rules, the State-level keep, the nudging weight and the AOT key's content hash.
++"""
++from __future__ import annotations
++
++import numpy as np
++import pytest
++
++import jax
++import jax.numpy as jnp
++
++from gpuwrf.physics import active_columns
++
++NY, NX = 4, 6
++# Inactive: an irregular third of the grid (columns 8 of 24).
++MASK = np.ones((NY, NX), bool)
++MASK[1:3, 3:] = False
++MASK[3, 0:2] = False
++
++
++@pytest.fixture(autouse=True)
++def clean(monkeypatch):
++    monkeypatch.delenv(active_columns.ENV, raising=False)
++    monkeypatch.delenv(active_columns.FDDA_ENV, raising=False)
++    jax.clear_caches()
++    yield
++    jax.clear_caches()
++
++
++def _switch(monkeypatch, tmp_path, mask, name="mask.npy"):
++    path = tmp_path / name
++    np.save(path, mask)
++    monkeypatch.setenv(active_columns.ENV, str(path))
++    jax.clear_caches()
++    return path
++
++
++def _grid(columns, scale_fields=("T",), rel=2.0e-3):
++    """A (NY, NX, ...) grid of the fixture's columns, each column made distinct by a small relative change."""
++    n = NY * NX
++
++    def leaf(name, a):
++        a = jnp.asarray(a)
++        if a.ndim == 0:
++            return a
++        k = int(a.shape[0])
++        idx = np.arange(n) % k
++        out = a[idx]
++        if name in scale_fields:
++            f = 1.0 + rel * (np.arange(n) / n - 0.5)
++            out = out * jnp.asarray(f.reshape((n,) + (1,) * (out.ndim - 1)), out.dtype)
++        return out.reshape((NY, NX) + tuple(a.shape[1:]))
++
++    return type(columns)(**{name: leaf(name, getattr(columns, name)) if getattr(columns, name) is not None else None
++                            for name in columns.__slots__}) if hasattr(columns, "__slots__") else columns
++
++
++def _flat(tree):
++    return {jax.tree_util.keystr(p): np.asarray(a) for p, a in jax.tree_util.tree_flatten_with_path(tree)[0]
++            if hasattr(a, "shape")}
++
++
++def _bitwise(a, b):
++    fa, fb = _flat(a), _flat(b)
++    assert fa.keys() == fb.keys()
++    for k in fa:
++        assert fa[k].dtype == fb[k].dtype and np.array_equal(fa[k], fb[k], equal_nan=True), k
++
++
++def _split(full, part, entry=None, *, lead=(NY, NX), atol=0.0, rtol=0.0):
++    """(b) active columns of ``part`` equal ``full``'s; returns ``part``'s inactive values for (c)."""
++    act = MASK.reshape(lead) if len(lead) == 2 else MASK.reshape(-1)
++    fa, fp = _flat(full), _flat(part)
++    inactive = {}
++    for k in fa:
++        a, p = fa[k], fp[k]
++        assert a.shape == p.shape, k
++        if a.ndim < len(lead) or a.shape[:len(lead)] != tuple(lead):
++            continue
++        np.testing.assert_allclose(p[act], a[act], atol=atol, rtol=rtol, err_msg=k)
++        inactive[k] = p[~act]
++    return inactive
++
++
++# --- the mask file -------------------------------------------------------------------------------------------------
++
++def test_mask_file_rules(monkeypatch, tmp_path):
++    assert not active_columns.enabled() and active_columns.index_for((NY, NX)) is None
++    _switch(monkeypatch, tmp_path, MASK)
++    idx = active_columns.index_for((NY, NX))
++    assert np.array_equal(idx, np.flatnonzero(MASK))
++    assert np.array_equal(active_columns.index_for((NY * NX,)), idx)
++    assert active_columns.index_for((5, 5)) is None  # no mask of that size: every column
++    _switch(monkeypatch, tmp_path, np.ones((NY, NX), bool), "all.npy")
++    assert active_columns.index_for((NY, NX)) is None  # all active: the unpatched program
++    np.savez(tmp_path / "two.npz", d01=MASK, d02=np.ones((3, 3), bool))
++    monkeypatch.setenv(active_columns.ENV, str(tmp_path / "two.npz"))
++    assert active_columns.index_for((3, 3)) is None and active_columns.index_for((NY, NX)) is not None
++    for bad in (MASK.astype(np.float32), MASK[None], np.zeros((NY, NX), bool)):
++        np.save(tmp_path / "bad.npy", bad)
++        monkeypatch.setenv(active_columns.ENV, str(tmp_path / "bad.npy"))
++        with pytest.raises(ValueError):
++            active_columns.index_for((NY, NX))
++    np.savez(tmp_path / "dup.npz", a=MASK, b=MASK.T.copy())  # 24 columns twice: not told apart
++    monkeypatch.setenv(active_columns.ENV, str(tmp_path / "dup.npz"))
++    with pytest.raises(ValueError):
++        active_columns.index_for((NY, NX))
++
++
++def test_apply_gathers_and_fills(monkeypatch, tmp_path):
++    x = jnp.arange(NY * NX * 3, dtype=jnp.float32).reshape(NY, NX, 3)
++    seen = []
++
++    def fn(t):
++        seen.append(t[0].shape)
++        return t[0] * 2.0, jnp.sum(t[0], axis=-1)
++
++    full = fn((x, 1.0))
++    _switch(monkeypatch, tmp_path, MASK)
++    out = active_columns.apply(fn, (x, 1.0), lead_shape=(NY, NX), fill=lambda inp, z: (inp[0], z[1]))
++    assert seen[-1] == (1, int(MASK.sum()), 3)
++    assert np.array_equal(np.asarray(out[0])[MASK], np.asarray(full[0])[MASK])
++    assert np.array_equal(np.asarray(out[0])[~MASK], np.asarray(x)[~MASK])
++    assert not np.asarray(out[1])[~MASK].any()
++
++
++# --- (a), (b), (c) on the schemes' column entries -----------------------------------------------------------------
++
++def test_thompson(monkeypatch, tmp_path):
++    from gpuwrf.physics.thompson_column import step_thompson_column_with_precip
++    from gpuwrf.validation.tier1_thompson import load_fixture_state
++    columns, dt, _ = load_fixture_state()
++    state = _grid(columns)
++    run = lambda: jax.device_get(step_thompson_column_with_precip(state, dt))  # noqa: E731
++    full = run()
++    _switch(monkeypatch, tmp_path, np.ones((NY, NX), bool), "all.npy")
++    _bitwise(full, run())                                                           # (a)
++    _switch(monkeypatch, tmp_path, MASK)
++    part = run()
++    inactive = _split(full[0], part[0], rtol=1e-12)                                 # (b)
++    for name in type(state).__slots__:                                              # (c) state unchanged
++        a = getattr(state, name)
++        if a is not None:
++            assert np.array_equal(np.asarray(getattr(part[0], name))[~MASK], np.asarray(a)[~MASK]), name
++    _split(full[1], part[1], rtol=1e-12)
++    for k, v in part[1].items():                                                    # (c) no precipitation
++        assert not np.asarray(v)[~MASK].any(), k
++    assert inactive
++
++
++def test_mynn(monkeypatch, tmp_path):
++    from gpuwrf.physics.mynn_pbl import step_mynn_pbl_column_with_pblh
++    from gpuwrf.validation.tier1_mynn import load_fixture_state
++    columns, dt, _ = load_fixture_state()
++    n = NY * NX
++    idx = np.arange(n) % int(columns.theta.shape[0])
++    f = (1.0 + 2.0e-3 * (np.arange(n) / n - 0.5))[:, None]
++    flat = type(columns)(**{k: (None if getattr(columns, k) is None else
++                                jnp.asarray(getattr(columns, k))[idx] * (f if k == "theta" else 1.0))
++                            for k in columns.__slots__})
++    run = lambda: jax.device_get(step_mynn_pbl_column_with_pblh(flat, dt, debug=False))  # noqa: E731
++    full = run()
++    _switch(monkeypatch, tmp_path, np.ones((NY, NX), bool), "all.npy")
++    _bitwise(full, run())                                                           # (a)
++    _switch(monkeypatch, tmp_path, MASK)
++    part = run()
++    # (b): CPU tridiagonal solves may differ by ~1 ulp with the batch width (mynn_pbl's tiling note)
++    _split(full, part, lead=(n,), rtol=1e-12, atol=1e-12)
++    act = MASK.reshape(-1)
++    for k in flat.__slots__:                                                        # (c) state unchanged
++        a = getattr(flat, k)
++        if a is not None and np.ndim(a) >= 1 and np.shape(a)[0] == n:
++            assert np.array_equal(np.asarray(getattr(part[0], k))[~act], np.asarray(a)[~act]), k
++    assert not np.asarray(part[1])[~act].any()                                      # (c) PBLH 0 (the State keeps its own)
++
++
++@pytest.mark.parametrize("band", ["lw", "sw"])
++def test_rrtmg(monkeypatch, tmp_path, band):
++    from gpuwrf.validation import tier1_rrtmg
++    if band == "lw":
++        from gpuwrf.physics.rrtmg_lw import solve_rrtmg_lw_column as solve
++        columns, _ = tier1_rrtmg.load_lw_fixture_state()
++    else:
++        from gpuwrf.physics.rrtmg_sw import solve_rrtmg_sw_column as solve
++        columns, _ = tier1_rrtmg.load_sw_fixture_state()
++    state = _grid(columns)
++    run = lambda: jax.device_get(solve(state, debug=False))  # noqa: E731
++    full = run()
++    _switch(monkeypatch, tmp_path, np.ones((NY, NX), bool), "all.npy")
++    _bitwise(full, run())                                                           # (a)
++    _switch(monkeypatch, tmp_path, MASK)
++    part = run()
++    inactive = _split(full, part, rtol=1e-6, atol=1e-6)                             # (b)
++    for k, v in inactive.items():                                                   # (c) every output 0
++        assert not np.any(v), k
++
++
++# --- the State-level keep, the nudging weight, the AOT key ---------------------------------------------------------
++
++class _S:
++    __slots__ = ("theta", "u", "pblh")
++
++    def __init__(self, theta, u, pblh):
++        self.theta, self.u, self.pblh = theta, u, pblh
++
++    def replace(self, **kw):
++        d = {k: getattr(self, k) for k in self.__slots__}
++        d.update(kw)
++        return _S(**d)
++
++
++def test_keep_and_zero(monkeypatch, tmp_path):
++    before = _S(jnp.zeros((2, NY, NX)), jnp.zeros((2, NY, NX + 1)), jnp.zeros((NY, NX)))
++    after = _S(jnp.ones((2, NY, NX)), jnp.ones((2, NY, NX + 1)), jnp.ones((NY, NX)))
++    assert active_columns.keep_inactive(before, after) is after  # off
++    _switch(monkeypatch, tmp_path, MASK)
++    kept = active_columns.keep_inactive(before, after)
++    assert np.array_equal(np.asarray(kept.theta)[0], MASK.astype(float))
++    assert np.array_equal(np.asarray(kept.pblh), MASK.astype(float))
++    assert np.asarray(kept.u).all()  # faces pass as the scheme wrote them
++    assert np.array_equal(np.asarray(active_columns.zero_inactive(jnp.ones((3, NY, NX))))[1], MASK.astype(float))
++    tree = active_columns.keep_inactive_tree({"a": before.theta}, {"a": after.theta}, (NY, NX))
++    assert np.array_equal(np.asarray(tree["a"])[1], MASK.astype(float))
++
++
++def test_fdda_weight(monkeypatch, tmp_path):
++    w = np.zeros((NY, NX), np.float32)
++    w[:, 4:] = 1.0
++    w[:, 3] = 0.5
++    src = (jnp.ones((2, NY, NX + 1)), jnp.ones((2, NY + 1, NX)), jnp.ones((2, NY, NX)), jnp.ones((2, NY, NX)))
++    assert active_columns.weight_fdda_sources(src) is src  # off
++    np.save(tmp_path / "w.npy", w)
++    monkeypatch.setenv(active_columns.FDDA_ENV, str(tmp_path / "w.npy"))
++    ru, rv, rt, rq = (np.asarray(a) for a in active_columns.weight_fdda_sources(src))
++    assert np.array_equal(rt[0], w) and np.array_equal(rq[1], w)
++    assert np.allclose(ru[0, 0], [0, 0, 0, 0.25, 0.75, 1.0, 1.0])  # u faces: the mean of the two cells beside
++    assert np.allclose(rv[0, :, 3], 0.5)
++    np.save(tmp_path / "w.npy", w * 2)  # out of [0, 1]
++    with pytest.raises(ValueError):
++        active_columns.fdda_weight(NY, NX)
++
++
++def test_aot_key_hashes_the_mask(monkeypatch, tmp_path):
++    from gpuwrf.runtime.aot_cheap_key import global_trace_env_hash
++    off = global_trace_env_hash()
++    path = _switch(monkeypatch, tmp_path, MASK)
++    one = global_trace_env_hash()
++    np.save(path, ~MASK | (np.arange(NX) == 0))  # same path, new content
++    assert len({off, one, global_trace_env_hash()}) == 3

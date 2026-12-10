@@ -1,0 +1,37 @@
+name: run
+on: [push, workflow_dispatch]
+concurrency: {group: run, cancel-in-progress: false}
+jobs:
+  l1:
+    uses: ./.github/workflows/leg.yml
+    with: {n: 1}
+  l2:
+    needs: l1
+    if: needs.l1.outputs.done != 'true'
+    uses: ./.github/workflows/leg.yml
+    with: {n: 2}
+  l3:
+    needs: l2
+    if: needs.l2.outputs.done != 'true'
+    uses: ./.github/workflows/leg.yml
+    with: {n: 3}
+  l4:
+    needs: l3
+    if: needs.l3.outputs.done != 'true'
+    uses: ./.github/workflows/leg.yml
+    with: {n: 4}
+  l5:
+    needs: l4
+    if: needs.l4.outputs.done != 'true'
+    uses: ./.github/workflows/leg.yml
+    with: {n: 5}
+  l6:
+    needs: l5
+    if: needs.l5.outputs.done != 'true'
+    uses: ./.github/workflows/leg.yml
+    with: {n: 6}
+  l7:
+    needs: l6
+    if: needs.l6.outputs.done != 'true'
+    uses: ./.github/workflows/leg.yml
+    with: {n: 7}

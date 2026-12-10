@@ -1,0 +1,73 @@
+name: leg
+on:
+  workflow_call:
+    inputs:
+      n: {type: number, required: true}
+    outputs:
+      done: {value: "${{ jobs.run.outputs.done }}"}
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    outputs:
+      done: ${{ steps.go.outputs.done }}
+    env:
+      ENGINE_SHA: 4df3fafa36e7cc20f3b6a7c567a3c6bd1bdb3f48
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.13"}
+      - name: engine
+        run: |
+          git clone -q https://github.com/wrf-gpu/wrf_gpu engine
+          cd engine && git checkout -q "$ENGINE_SHA" && git apply ../engine.patch
+          python -m pip install -q -e . "jax==0.10.0" "jaxlib==0.10.0"
+      - name: swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /mnt/swapfile && sudo chmod 600 /mnt/swapfile && sudo mkswap /mnt/swapfile && sudo swapon /mnt/swapfile
+          free -g; nproc; grep -m1 "model name" /proc/cpuinfo
+          echo "CPU=$(grep -m1 'model name' /proc/cpuinfo | md5sum | cut -c1-12)" >> "$GITHUB_ENV"
+      - uses: actions/cache/restore@v4
+        id: jit
+        with:
+          path: jit
+          key: jit-${{ env.CPU }}-${{ hashFiles('engine.patch') }}
+      - if: inputs.n > 1
+        uses: actions/download-artifact@v4
+        with:
+          name: state-${{ inputs.n - 1 }}
+          path: .
+      - name: run
+        id: go
+        run: |
+          mkdir -p out ckpt
+          R=()
+          g=$(ls -d ckpt/generation-* 2>/dev/null | sort | tail -1)
+          [ -n "$g" ] && R=(--resume-checkpoint "$g") && echo "resume from $g"
+          set +e
+          GPUWRF_NESTED_DEFUSE_COMPILE=1 GPUWRF_WRF_ROOT="$PWD/wrf" GPUWRF_W_MEAN=1 GPUWRF_W_MEAN_MINUTES=15 GPUWRF_GWD_NESTED=0 \
+          JAX_PLATFORMS=cpu GPUWRF_JAX_CACHE_DIR="$PWD/jit" timeout 310m gpuwrf run --input-dir case --output-dir out \
+            --domains-from-namelist --hours 16 --checkpoint-dir ckpt --checkpoint-interval-steps 120 \
+            --checkpoint-reserve-bytes 1000000000 "${R[@]}" > run.log 2>&1
+          e=$?
+          grep -v "nested-aot\|SIGILL\|machine features\|cpu_aot_loader\|Warning\|lax_numpy" run.log | tail -20
+          ls -la out ckpt
+          echo "done=$([ $e -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "exit $e"
+          [ $e -eq 0 ] || [ $e -eq 124 ]
+      - if: always() && steps.jit.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: jit
+          key: jit-${{ env.CPU }}-${{ hashFiles('engine.patch') }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: state-${{ inputs.n }}
+          path: |
+            out
+            ckpt
+            run.log
+          retention-days: 14
