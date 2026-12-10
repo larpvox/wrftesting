@@ -44,6 +44,7 @@ jobs:
       - name: run
         id: go
         run: |
+          [ -f state.tar ] && tar -xf state.tar && rm -f state.tar
           mkdir -p out ckpt
           R=()
           g=$(ls -d ckpt/generation-* 2>/dev/null | sort | tail -1)
@@ -58,6 +59,7 @@ jobs:
           ls -la out ckpt
           echo "done=$([ $e -eq 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
           echo "exit $e"
+          tar -cf state.tar out ckpt run.log
           [ $e -eq 0 ] || [ $e -eq 124 ]
       - if: always() && steps.jit.outputs.cache-hit != 'true' && hashFiles('jit/aot/**') != ''
         continue-on-error: true
@@ -69,8 +71,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: state-${{ inputs.n }}
-          path: |
-            out
-            ckpt
-            run.log
+          path: state.tar
+          compression-level: 1
           retention-days: 14
