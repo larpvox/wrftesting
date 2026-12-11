@@ -708,6 +708,147 @@ index 8356a69b..53e96d5d 100644
      if _env_bool("GPUWRF_MYNN_FP32_COLUMNS", False):
          from gpuwrf.kernels.phys_mynn_columns import step_mynn_columns_native
          return step_mynn_columns_native(state, dt, debug=debug, surface=surface,
+diff --git a/src/gpuwrf/physics/noahmp/energy.py b/src/gpuwrf/physics/noahmp/energy.py
+index b5afb32a..836179d9 100644
+--- a/src/gpuwrf/physics/noahmp/energy.py
++++ b/src/gpuwrf/physics/noahmp/energy.py
+@@ -286,6 +286,25 @@ def thermoprop_full(land_state: NoahMPLandState, p: EnergyParams, urban=None):
+     return df_full, hcpct_full, df_top, stc_top, dz_top
+ 
+ 
++_STABLE_SEEN = set()
++
++
++def _stable_cb05() -> bool:
++    """GPUWRF_NOAHMP_STABLE: SFCDIF1's stable branch. Unset, empty or "stock" = WRF's psi = -5 z/L, z/L <= 1 (no HLO
++    change); "cb05" = Cheng & Brutsaert (2005) psi_m = -6.1 ln(x+(1+x^2.5)^0.4), psi_h = -5.3 ln(x+(1+x^1.1)^(1/1.1))
++    with z/L <= 20, the functions and limit of WRF's MYNN surface layer (module_sf_mynn.F psim_stable_full,
++    psih_stable_full), for the 2 m terms too. Read at trace time (the AOT key hashes every set GPUWRF_* var)."""
++    raw = os.environ.get("GPUWRF_NOAHMP_STABLE", "").strip().lower()
++    if raw in ("", "stock"):
++        return False
++    if raw != "cb05":
++        raise ValueError(f"GPUWRF_NOAHMP_STABLE={raw!r}: must be stock or cb05")
++    if raw not in _STABLE_SEEN:
++        _STABLE_SEEN.add(raw)
++        print("gpuwrf: Noah-MP SFCDIF1 stable branch Cheng-Brutsaert 2005, z/L <= 20", flush=True)
++    return True
++
++
+ # ----------------------------------------------------------------------------------
+ # SFCDIF1 (module_sf_noahmplsm.F:4583-4743) — M-O drag CM/CH for one iteration.
+ # (FM,FH,FM2,FH2,MOZ,MOZSGN,FV) carried explicitly across iterations by the caller.
+@@ -294,6 +313,8 @@ def sfcdif1(it, sfctmp, rhoair, h, qair, zlvl, zpd, z0m, z0h, ur,
+             moz, mozsgn, fm, fh, fm2, fh2, fv_prev):
+     """One SFCDIF1 step. Returns (cm, ch, fv, moz, mozsgn, fm, fh, fm2, fh2)."""
+     mozold = moz
++    cb05 = _stable_cb05()
++    zlim = 20.0 if cb05 else 1.0
+     tmpcm = jnp.log((zlvl - zpd) / z0m)
+     tmpch = jnp.log((zlvl - zpd) / z0h)
+     tmpcm2 = jnp.log((2.0 + z0m) / z0m)
+@@ -307,8 +328,8 @@ def sfcdif1(it, sfctmp, rhoair, h, qair, zlvl, zpd, z0m, z0h, ur,
+         tmp1 = VKC * (GRAV / tvir) * h / (rhoair * CPAIR)
+         tmp1 = jnp.where(jnp.abs(tmp1) <= MPE, MPE, tmp1)
+         mol = -1.0 * fv_prev ** 3 / tmp1
+-        moz = jnp.minimum((zlvl - zpd) / mol, 1.0)
+-        moz2 = jnp.minimum((2.0 + z0h) / mol, 1.0)
++        moz = jnp.minimum((zlvl - zpd) / mol, zlim)
++        moz2 = jnp.minimum((2.0 + z0h) / mol, zlim)
+ 
+     mozsgn = jnp.where(mozold * moz < 0.0, mozsgn + 1, mozsgn)
+     reset = mozsgn >= 2
+@@ -326,12 +347,24 @@ def sfcdif1(it, sfctmp, rhoair, h, qair, zlvl, zpd, z0m, z0h, ur,
+     tmp32 = jnp.log((1.0 + tmp12) / 2.0)
+     fm2new_u = 2.0 * tmp32 + tmp22 - 2.0 * jnp.arctan(tmp12) + 1.5707963
+     fh2new_u = 2.0 * tmp22
+-    fmnew_s = -5.0 * moz
+-    fm2new_s = -5.0 * moz2
++    if cb05:
++        # the twin of the WRF patch (night fix cb05) in SFCDIF1's ELSE branch; x >= 0 there (clamped so the
++        # unselected unstable lanes take no negative power)
++        xs = jnp.maximum(moz, 0.0)
++        xs2 = jnp.maximum(moz2, 0.0)
++        fmnew_s = -6.1 * jnp.log(xs + (1.0 + xs ** 2.5) ** 0.4)
++        fhnew_s = -5.3 * jnp.log(xs + (1.0 + xs ** 1.1) ** (1.0 / 1.1))
++        fm2new_s = -6.1 * jnp.log(xs2 + (1.0 + xs2 ** 2.5) ** 0.4)
++        fh2new_s = -5.3 * jnp.log(xs2 + (1.0 + xs2 ** 1.1) ** (1.0 / 1.1))
++    else:
++        fmnew_s = -5.0 * moz
++        fm2new_s = -5.0 * moz2
++        fhnew_s = fmnew_s
++        fh2new_s = fm2new_s
+     fmnew = jnp.where(unst, fmnew_u, fmnew_s)
+-    fhnew = jnp.where(unst, fhnew_u, fmnew_s)
++    fhnew = jnp.where(unst, fhnew_u, fhnew_s)
+     fm2new = jnp.where(unst, fm2new_u, fm2new_s)
+-    fh2new = jnp.where(unst, fh2new_u, fm2new_s)
++    fh2new = jnp.where(unst, fh2new_u, fh2new_s)
+ 
+     if it == 1:
+         fm, fh, fm2, fh2 = fmnew, fhnew, fm2new, fh2new
+@@ -908,6 +941,26 @@ def _bare_flux(land_state, forcing, radd, p, df_top, stc_top, dz_top, zlvl,
+ # ==================================================================================
+ # Top-level energy balance — THE HFX FIX
+ # ==================================================================================
++_CGH_FACTOR_SEEN = set()
++
++
++def _cgh_factor() -> float:
++    """GPUWRF_NOAHMP_CGH_FACTOR: factor on Noah-MP's ground conductance CGH = 2*DF(ISNOW+1)/DZSNSO(ISNOW+1).
++
++    Unset, empty or 1 = stock WRF (no HLO change). Read at trace time (the AOT key hashes every set GPUWRF_* var).
++    """
++    raw = os.environ.get("GPUWRF_NOAHMP_CGH_FACTOR", "").strip()
++    if not raw:
++        return 1.0
++    fac = float(raw)
++    if not (0.0 < fac < float("inf")):
++        raise ValueError(f"GPUWRF_NOAHMP_CGH_FACTOR={raw!r}: must be a finite number > 0")
++    if fac != 1.0 and fac not in _CGH_FACTOR_SEEN:
++        _CGH_FACTOR_SEEN.add(fac)
++        print(f"gpuwrf: Noah-MP ground conductance CGH x {fac!r} (snow-free, non-urban)", flush=True)
++    return fac
++
++
+ def noahmp_energy_canopy(
+     land_state: NoahMPLandState,
+     forcing: NoahMPForcing,
+@@ -994,6 +1047,12 @@ def noahmp_energy_canopy(
+     # ground-BC layer DF(ISNOW+1)/STC(ISNOW+1)/DZSNSO(ISNOW+1) for the flux solve.
+     df_full, hcpct_full, df_top, stc_top, dz_top = thermoprop_full(land_state, params, urban)
+     df = df_full[NSNOW:]   # soil-layer DF (post-interface-blend) for STC update
++    # Ground conductance factor, the twin of the WRF patch line after CGH = 2.0*DF(ISNOW+1)/DZSNSO(ISNOW+1) in
++    # VEGE_FLUX (:4090) and BARE_FLUX (:4348): IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) CGH = CGH * f.
++    # df_top only feeds cgh_g / cgh = 2*df_top/dz_top in _vege_flux/_bare_flux; the STC update keeps ``df``.
++    cgh_fac = _cgh_factor()
++    if cgh_fac != 1.0:
++        df_top = jnp.where((land_state.isnow == 0) & jnp.logical_not(urban), df_top * cgh_fac, df_top)
+ 
+     # emissivities (ENERGY :2139-2144)
+     emv = 1.0 - jnp.exp(-(elai + esai) / 1.0)
+diff --git a/src/gpuwrf/physics/noahmp/tables.py b/src/gpuwrf/physics/noahmp/tables.py
+index 8a8c7512..a11f33a6 100644
+--- a/src/gpuwrf/physics/noahmp/tables.py
++++ b/src/gpuwrf/physics/noahmp/tables.py
+@@ -179,6 +179,9 @@ class NoahMPParameters(NamedTuple):
+     grain_growth: jnp.ndarray = None     # vapor-diffusion grain growth (eqn.10b)
+     extra_growth: jnp.ndarray = None     # near-freezing extra growth (eqn.10c)
+     dirt_soot: jnp.ndarray = None        # dirt/soot term (eqn.10d)
++    # Soil-surface resistance shape exponent (opt_rsf=1), &noahmp_global_parameters RSURF_EXP
++    # (module_sf_noahmpdrv.F:1627). None -> noahmp_driver's 5.0 default.
++    rsurf_exp: jnp.ndarray = None
+ 
+ 
+ # ---------------------------------------------------------------------------
+@@ -422,6 +425,7 @@ def load_noahmp_parameters(
+         grain_growth=jnp.asarray(glob["GRAIN_GROWTH"][0]),
+         extra_growth=jnp.asarray(glob["EXTRA_GROWTH"][0]),
+         dirt_soot=jnp.asarray(glob["DIRT_SOOT"][0]),
++        rsurf_exp=jnp.asarray(glob["RSURF_EXP"][0]),
+     )
+     _validate(bundle, nveg, slcats)
+     return bundle
 diff --git a/src/gpuwrf/physics/noahmp_coupler.py b/src/gpuwrf/physics/noahmp_coupler.py
 index 347241e4..7b8a0f14 100644
 --- a/src/gpuwrf/physics/noahmp_coupler.py

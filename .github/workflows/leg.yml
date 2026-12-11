@@ -4,6 +4,7 @@ on:
     inputs:
       n: {type: number, required: true}
       prev: {type: number, default: 0}
+      v: {type: string, default: "a"}
     outputs:
       done: {value: "${{ jobs.run.outputs.done }}"}
 jobs:
@@ -25,6 +26,14 @@ jobs:
           python -m pip install -q -e . "jax==0.10.0" "jaxlib==0.10.0"
           cd .. && git clone -q --depth 1 --branch v4.7.1 https://github.com/wrf-model/WRF wrfsrc
           for f in wrf/run/*; do rm -f "wrfsrc/run/$(basename "$f")"; cp "$f" wrfsrc/run/; done
+          case "${{ inputs.v }}" in
+            a) echo "STABLE=cb05" >> "$GITHUB_ENV" ;;
+            b) echo "STABLE=stock" >> "$GITHUB_ENV"
+               sed -i 's/^  RSURF_EXP = 3.5 /  RSURF_EXP = 4.0 /' wrfsrc/run/MPTABLE.TBL
+               grep -q '^  RSURF_EXP = 4.0 ' wrfsrc/run/MPTABLE.TBL ;;
+            *) exit 1 ;;
+          esac
+          grep -n "RSURF_EXP" wrfsrc/run/MPTABLE.TBL
       - name: swap
         run: |
           sudo swapoff -a || true
@@ -35,11 +44,11 @@ jobs:
         id: jit
         with:
           path: jit
-          key: jit2-${{ env.CPU }}-${{ hashFiles('engine.patch') }}
+          key: jit2-${{ env.CPU }}-${{ inputs.v }}-${{ hashFiles('engine.patch') }}
       - if: inputs.n > 1
         uses: actions/download-artifact@v4
         with:
-          name: state-${{ inputs.prev }}
+          name: state-${{ inputs.v }}-${{ inputs.prev }}
           path: .
       - name: run
         id: go
@@ -50,7 +59,7 @@ jobs:
           g=$(ls -d ckpt/generation-* 2>/dev/null | sort | tail -1)
           [ -n "$g" ] && R=(--resume-checkpoint "$g") && echo "resume from $g"
           set +e
-          GPUWRF_NESTED_DEFUSE_COMPILE=1 GPUWRF_WRF_ROOT="$PWD/wrfsrc" GPUWRF_W_MEAN=1 GPUWRF_W_MEAN_MINUTES=15 GPUWRF_GWD_NESTED=0 \
+          GPUWRF_NESTED_DEFUSE_COMPILE=1 GPUWRF_NOAHMP_CGH_FACTOR=0.22 GPUWRF_NOAHMP_STABLE=$STABLE GPUWRF_WRF_ROOT="$PWD/wrfsrc" GPUWRF_W_MEAN=1 GPUWRF_W_MEAN_MINUTES=15 GPUWRF_GWD_NESTED=0 \
           JAX_PLATFORMS=cpu GPUWRF_JAX_CACHE_DIR="$PWD/jit" timeout 310m gpuwrf run --input-dir case --output-dir out \
             --domains-from-namelist --hours 16 --checkpoint-dir ckpt --checkpoint-interval-steps 120 \
             --checkpoint-reserve-bytes 1000000000 "${R[@]}" > run.log 2>&1
@@ -66,11 +75,11 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: jit
-          key: jit2-${{ env.CPU }}-${{ hashFiles('engine.patch') }}
+          key: jit2-${{ env.CPU }}-${{ inputs.v }}-${{ hashFiles('engine.patch') }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: state-${{ inputs.n }}
+          name: state-${{ inputs.v }}-${{ inputs.n }}
           path: state.tar
           compression-level: 1
           retention-days: 14
