@@ -40,10 +40,13 @@ jobs:
           python -m pip install -q numpy scipy netCDF4
           df -h . | tail -1; nproc; free -g | head -2
           bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$PWD/state" "$PWD/next" 300
+      - if: always()
+        id: nx
+        run: echo "n=$(( ${{ inputs.n }} + 1 ))" >> "$GITHUB_OUTPUT"
       - if: always() && hashFiles('next/leg.json') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.case }}-state-${{ inputs.n + 1 }}
+          name: ${{ matrix.case }}-state-${{ steps.nx.outputs.n }}
           path: next
           retention-days: 5
       - if: always() && hashFiles('out/**') != ''
