@@ -403,12 +403,21 @@ def follow(run, out_path, domain='d02', wave=False, delete=False, done_file=None
         sleep(poll_s)
 
 def main(argv):
+    flag = lambda f: f in argv
+    opt = lambda f, d=None: argv[argv.index(f) + 1] if f in argv else d
+    if len(argv) >= 2 and argv[0] == 'cut':
+        run, domain = (argv[1], opt('--domain', 'd02'))
+        only = None
+        if not flag('--all'):
+            only = []
+            for pre in ('wrfout', 'wrf3d'):
+                only += sorted(glob.glob(os.path.join(run, f'{pre}_{domain}_*')), key=when_of)[:-1]
+        cut(run, domain, flag('--wave'), flag('--delete'), only=only, final=flag('--all'))
+        return 0
     if len(argv) < 3 or argv[0] not in ('reduce', 'follow'):
         print(__doc__)
         return 2
     what, run, out = argv[:3]
-    flag = lambda f: f in argv
-    opt = lambda f, d=None: argv[argv.index(f) + 1] if f in argv else d
     domain = opt('--domain', 'd02')
     if what == 'reduce':
         reduce_run(run, out, domain, flag('--wave'), flag('--delete'))

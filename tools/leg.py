@@ -1,0 +1,155 @@
+import glob
+import json
+import os
+import re
+import shutil
+import sys
+from datetime import datetime, timedelta
+
+FMT = "%Y-%m-%d_%H:%M:%S"
+KEYS = ("year", "month", "day", "hour", "minute", "second")
+
+
+def when(path):
+    m = re.search(r"(\d{4}-\d{2}-\d{2}_\d{2}:\d{2}:\d{2})", os.path.basename(path))
+    return datetime.strptime(m.group(1), FMT) if m else None
+
+
+def set_key(text, key, value):
+    pat = re.compile(rf"^(\s*{key}\s*=).*$", re.M)
+    if pat.search(text):
+        return pat.sub(lambda m: f"{m.group(1)} {value}", text, count=1)
+    return re.sub(r"(&time_control\s*\n)", rf"\1 {key} = {value}\n", text, count=1)
+
+
+def ndom(text):
+    return int(re.search(r"^\s*max_dom\s*=\s*(\d+)", text, re.M).group(1))
+
+
+def prep(w, state, every_min):
+    nml = os.path.join(w, "namelist.input")
+    text = open(nml).read()
+    n = ndom(text)
+    text = set_key(text, "restart_interval", f"{every_min},")
+    info = os.path.join(state, "leg.json") if state else ""
+    if info and os.path.exists(info):
+        t = datetime.strptime(json.load(open(info))["restart"], FMT)
+        for k in KEYS:
+            text = set_key(text, f"start_{k}", ", ".join([str(getattr(t, k))] * n) + ",")
+        text = set_key(text, "restart", ".true.,")
+        text = set_key(text, "run_days", "0,")
+        text = set_key(text, "run_hours", "0,")
+        text = set_key(text, "run_minutes", "0,")
+        for p in glob.glob(os.path.join(state, "wrfrst_*")) + glob.glob(os.path.join(state, "wrf3d_*")):
+            shutil.copy(p, w)
+        if os.path.isdir(os.path.join(state, "reduced")):
+            shutil.copytree(os.path.join(state, "reduced"), os.path.join(w, "reduced"), dirs_exist_ok=True)
+        os.makedirs(os.path.join(w, "prev"), exist_ok=True)
+        for p in glob.glob(os.path.join(state, "ts", "*")):
+            shutil.copy(p, os.path.join(w, "prev"))
+        shutil.copy(info, os.path.join(w, "prev", "leg.json"))
+        print(f"leg: from {t:%Y-%m-%d %H:%M}")
+    open(nml, "w").write(text)
+
+
+def start_of(w):
+    text = open(os.path.join(w, "namelist.input")).read()
+    get = lambda k: int(re.search(rf"^\s*start_{k}\s*=\s*(\d+)", text, re.M).group(1))
+    return datetime(*(get(k) for k in KEYS))
+
+
+def complete(p):
+    try:
+        import netCDF4
+        with netCDF4.Dataset(p) as f:
+            return "Times" in f.variables and f.variables["Times"].shape[0] >= 1
+    except Exception:
+        return False
+
+
+def latest_restart(w):
+    times = sorted({when(p) for p in glob.glob(os.path.join(w, "wrfrst_d01_*"))}, reverse=True)
+    for t in times:
+        ps = glob.glob(os.path.join(w, f"wrfrst_d0*_{t.strftime(FMT)}"))
+        if len(ps) >= 2 and all(complete(p) for p in ps):
+            return t, ps
+    return None, []
+
+
+def ts_merge(w, until_h=None):
+    """prev/ (the legs before) and this leg's .TS files joined into the run folder's, rows after until_h dropped."""
+    names = {os.path.basename(p) for p in glob.glob(os.path.join(w, "*.TS")) + glob.glob(os.path.join(w, "prev", "*.TS"))}
+    lj = os.path.join(w, "prev", "leg.json")
+    restart_h = json.load(open(lj)).get("restart_h") if os.path.exists(lj) else None
+    for name in names:
+        rows, head = [], None
+        for p in (os.path.join(w, "prev", name), os.path.join(w, name)):
+            if not os.path.exists(p):
+                continue
+            with open(p, errors="ignore") as f:
+                lines = f.read().splitlines()
+            if not lines:
+                continue
+            head = head or lines[0]
+            shift = 0.0
+            for line in lines[1:]:
+                q = line.split()
+                try:
+                    h = float(q[1])
+                except (IndexError, ValueError):
+                    continue
+                # (A leg whose clock starts again at its restart: its hours moved on by the restart's.)
+                if p.endswith(os.path.join("", name)) and "prev" not in p and restart_h and not rows[-1:] == [] \
+                        and shift == 0.0 and h < restart_h - 1e-3 and h < rows[-1][0] - 0.5:
+                    shift = restart_h
+                h += shift
+                if shift:
+                    line = f"{q[0]:>2s} {h:13.6f}" + line[len(line.split(q[1], 1)[0]) + len(q[1]):]
+                if until_h is not None and h > until_h + 1e-6:
+                    continue
+                if rows and h <= rows[-1][0] + 1e-9:
+                    continue
+                rows.append((h, line))
+        with open(os.path.join(w, name), "w") as f:
+            f.write((head or "") + "\n" + "".join(r[1] + "\n" for r in rows))
+    shutil.rmtree(os.path.join(w, "prev"), ignore_errors=True)
+
+
+def save(w, state, run0):
+    t, ps = latest_restart(w)
+    if t is None:
+        print("leg: no complete restart file")
+        return 1
+    for p in glob.glob(os.path.join(w, "wrfout_d0*_*")) + glob.glob(os.path.join(w, "wrf3d_d0*_*")):
+        if when(p) and when(p) > t:
+            os.remove(p)
+    os.makedirs(os.path.join(state, "ts"), exist_ok=True)
+    ts_merge(w, (t - run0).total_seconds() / 3600.0)
+    for p in glob.glob(os.path.join(w, "*.TS")):
+        shutil.copy(p, os.path.join(state, "ts"))
+    for p in ps:
+        shutil.copy(p, state)
+    keep3d = os.path.join(w, f"wrf3d_d02_{t.strftime(FMT)}")
+    if os.path.exists(keep3d):
+        shutil.copy(keep3d, state)
+    json.dump({"restart": t.strftime(FMT), "restart_h": (t - run0).total_seconds() / 3600.0},
+              open(os.path.join(state, "leg.json"), "w"))
+    print(f"leg: saved at {t:%Y-%m-%d %H:%M}")
+    return 0
+
+
+def main(argv):
+    what, w = argv[0], argv[1]
+    if what == "prep":
+        prep(w, argv[2] if len(argv) > 2 else "", int(argv[3]) if len(argv) > 3 else 60)
+    elif what == "save":
+        return save(w, argv[2], datetime.strptime(argv[3], FMT))
+    elif what == "ts":
+        ts_merge(w)
+    elif what == "start":
+        print(start_of(w).strftime(FMT))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

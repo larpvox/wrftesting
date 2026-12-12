@@ -1,0 +1,54 @@
+name: case-leg
+on:
+  workflow_call:
+    inputs:
+      cases: {type: string, required: true}
+      n: {type: number, required: true}
+      key: {type: string, required: true}
+jobs:
+  run:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(inputs.cases) }}
+    steps:
+      - if: inputs.n > 1
+        id: st
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.case }}-state-${{ inputs.n }}
+          path: state
+      - if: inputs.n == 1 || steps.st.outcome == 'success'
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools
+            cases/${{ matrix.case }}
+      - if: inputs.n == 1 || steps.st.outcome == 'success'
+        uses: actions/cache/restore@v4
+        with:
+          path: wrfbin
+          key: ${{ inputs.key }}
+          fail-on-cache-miss: true
+      - if: inputs.n == 1 || steps.st.outcome == 'success'
+        name: run
+        run: |
+          sudo apt-get install -y -q libnetcdff7 libgomp1 > /dev/null
+          python -m pip install -q numpy scipy netCDF4
+          df -h . | tail -1; nproc; free -g | head -2
+          bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$PWD/state" "$PWD/next" 300
+      - if: always() && hashFiles('next/leg.json') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.case }}-state-${{ inputs.n + 1 }}
+          path: next
+          retention-days: 5
+      - if: always() && hashFiles('out/**') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.case }}-leg${{ inputs.n }}
+          path: out
+          retention-days: 30

@@ -12,45 +12,33 @@ jobs:
         run: echo "cases=$(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/cases/go | jq -R . | jq -sc 'map(select(length>0))')" >> "$GITHUB_OUTPUT"
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    outputs:
+      key: ${{ steps.k.outputs.key }}
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: tools}
+      - id: k
+        run: echo "key=wrf-471-smpar-${{ hashFiles('tools/lsm.patch', 'tools/build.sh') }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: c
         with:
           path: wrfbin
-          key: wrf-471-smpar-${{ hashFiles('tools/lsm.patch', 'tools/build.sh') }}
+          key: ${{ steps.k.outputs.key }}
       - if: steps.c.outputs.cache-hit != 'true'
         run: bash tools/build.sh "$PWD/wrfbin"
-  run:
+  l1:
     needs: [list, build]
     if: needs.list.outputs.cases != '[]'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 355
-    strategy:
-      fail-fast: false
-      matrix:
-        case: ${{ fromJSON(needs.list.outputs.cases) }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: |
-            tools
-            cases/${{ matrix.case }}
-      - uses: actions/cache/restore@v4
-        with:
-          path: wrfbin
-          key: wrf-471-smpar-${{ hashFiles('tools/lsm.patch', 'tools/build.sh') }}
-          fail-on-cache-miss: true
-      - run: |
-          sudo apt-get install -y -q libnetcdff7 libgomp1 > /dev/null
-          python -m pip install -q numpy scipy netCDF4
-          df -h . | tail -1; nproc; free -g | head -2
-      - name: run
-        run: bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out"
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.case }}
-          path: out
-          retention-days: 30
+    uses: ./.github/workflows/case-leg.yml
+    with: {cases: "${{ needs.list.outputs.cases }}", n: 1, key: "${{ needs.build.outputs.key }}"}
+  l2:
+    needs: [list, build, l1]
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    uses: ./.github/workflows/case-leg.yml
+    with: {cases: "${{ needs.list.outputs.cases }}", n: 2, key: "${{ needs.build.outputs.key }}"}
+  l3:
+    needs: [list, build, l2]
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    uses: ./.github/workflows/case-leg.yml
+    with: {cases: "${{ needs.list.outputs.cases }}", n: 3, key: "${{ needs.build.outputs.key }}"}
