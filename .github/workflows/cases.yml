@@ -1,0 +1,56 @@
+name: cases
+on:
+  push:
+    paths: ["cases/**"]
+jobs:
+  list:
+    runs-on: ubuntu-24.04
+    outputs:
+      cases: ${{ steps.l.outputs.cases }}
+    steps:
+      - id: l
+        run: echo "cases=$(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/cases/go | jq -R . | jq -sc 'map(select(length>0))')" >> "$GITHUB_OUTPUT"
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: tools}
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: wrfbin
+          key: wrf-471-smpar-${{ hashFiles('tools/lsm.patch', 'tools/build.sh') }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: bash tools/build.sh "$PWD/wrfbin"
+  run:
+    needs: [list, build]
+    if: needs.list.outputs.cases != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        case: ${{ fromJSON(needs.list.outputs.cases) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            tools
+            cases/${{ matrix.case }}
+      - uses: actions/cache/restore@v4
+        with:
+          path: wrfbin
+          key: wrf-471-smpar-${{ hashFiles('tools/lsm.patch', 'tools/build.sh') }}
+          fail-on-cache-miss: true
+      - run: |
+          sudo apt-get install -y -q libnetcdff7 libgomp1 > /dev/null
+          python -m pip install -q numpy scipy netCDF4
+          df -h . | tail -1; nproc; free -g | head -2
+      - name: run
+        run: bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.case }}
+          path: out
+          retention-days: 30

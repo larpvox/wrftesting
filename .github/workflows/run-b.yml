@@ -1,5 +1,5 @@
 name: run-b
-on: [push, workflow_dispatch]
+on: workflow_dispatch
 concurrency: {group: run-b, cancel-in-progress: false}
 jobs:
   l1:

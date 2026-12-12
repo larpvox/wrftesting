@@ -1,0 +1,45 @@
+--- a/phys/noahmp/src/module_sf_noahmplsm.F
++++ b/phys/noahmp/src/module_sf_noahmplsm.F
+@@ -4088,6 +4088,7 @@
+         CSH = RHOAIR*CPAIR/RAHG
+         CEV = RHOAIR*CPAIR / (GAMMAG*(RAWG+RSURF))  ! Barlage: change to ground v3.6
+         CGH = 2.0*DF(ISNOW+1)/DZSNSO(ISNOW+1)
++        IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) CGH = CGH * 0.22
+ 
+      loop2: DO ITER = 1, NITERG
+ 
+@@ -4346,6 +4347,7 @@
+ 
+         CIR = EMG*SB
+         CGH = 2.0*DF(ISNOW+1)/DZSNSO(ISNOW+1)
++        IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) CGH = CGH * 0.22
+ 
+ ! -----------------------------------------------------------------
+       loop3: DO ITER = 1, NITERB  ! begin stability iteration
+@@ -4664,8 +4666,8 @@
+        TMP1 = VKC * (GRAV/TVIR) * H/(RHOAIR*CPAIR)
+        IF (ABS(TMP1) .LE. MPE) TMP1 = MPE
+        MOL  = -1.0 * FV**3 / TMP1
+-       MOZ  = MIN( (ZLVL-ZPD)/MOL, 1.0)
+-       MOZ2  = MIN( (2.0 + Z0H)/MOL, 1.0)
++       MOZ  = MIN( (ZLVL-ZPD)/MOL, 20.0)
++       MOZ2  = MIN( (2.0 + Z0H)/MOL, 20.0)
+     ENDIF
+ 
+ ! accumulate number of times moz changes sign.
+@@ -4695,10 +4697,11 @@
+        FM2NEW = 2.0*TMP32 + TMP22 - 2.0*ATAN(TMP12) + 1.5707963
+        FH2NEW = 2*TMP22
+     ELSE
+-       FMNEW = -5.0*MOZ
+-       FHNEW = FMNEW
+-       FM2NEW = -5.0*MOZ2
+-       FH2NEW = FM2NEW
++       ! Cheng & Brutsaert (2005), as module_sf_mynn.F psim_stable_full / psih_stable_full
++       FMNEW  = -6.1*LOG(MOZ  + (1.0 + MOZ**2.5)**0.4)
++       FHNEW  = -5.3*LOG(MOZ  + (1.0 + MOZ**1.1)**(1.0/1.1))
++       FM2NEW = -6.1*LOG(MOZ2 + (1.0 + MOZ2**2.5)**0.4)
++       FH2NEW = -5.3*LOG(MOZ2 + (1.0 + MOZ2**1.1)**(1.0/1.1))
+     ENDIF
+ 
+ ! except for first iteration, weight stability factors for previous
