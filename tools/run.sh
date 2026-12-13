@@ -10,7 +10,12 @@ if [ "$LEG" -gt 1 ] && [ ! -f "$STATE/leg.json" ]; then echo "nothing to continu
 mkdir -p "$W" "$O"
 cp "$B"/run/* "$W"/
 for f in "$C"/*; do
-  case "$f" in *.gz) gunzip -c "$f" > "$W/$(basename "${f%.gz}")" ;; *) cp "$f" "$W/" ;; esac
+  case "$f" in
+    *.gz) gunzip -c "$f" > "$W/$(basename "${f%.gz}")" ;;
+    *.gz.aa) cat "${f%.aa}".?? | gunzip -c > "$W/$(basename "${f%.gz.aa}")" ;;
+    *.gz.??) ;;
+    *) cp "$f" "$W/" ;;
+  esac
 done
 sed -i 's/^\(  RSURF_EXP = \)5.0 /\13.5 /' "$W/MPTABLE.TBL"
 grep -q "^  RSURF_EXP = 3.5 " "$W/MPTABLE.TBL" || { echo "table not set"; exit 1; }
