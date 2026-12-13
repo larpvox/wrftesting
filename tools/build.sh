@@ -14,8 +14,11 @@ mkdir WRF && tar -xzf wrf.tar.gz -C WRF --strip-components=1
 cd WRF
 patch -p1 < "$PATCH"
 grep -c "CGH = CGH \* 0.22" phys/noahmp/src/module_sf_noahmplsm.F
-opt=$(./configure < /dev/null 2>/dev/null | grep -E "GNU \(gfortran/gcc\)" | head -1 | grep -oE "[0-9]+\. \(smpar\)" | grep -oE "^[0-9]+")
-printf '%s\n1\n' "$opt" | ./configure > configure.log
+menu=$(echo -1 | ./configure 2>/dev/null || true)
+opt=$(echo "$menu" | awk '/GNU \(gfortran\/gcc\)/ && match($0, /[0-9]+\. \(smpar\)/) {print substr($0, RSTART, RLENGTH)+0; exit}')
+[ -n "$opt" ] || { echo "$menu" | tail -20; exit 1; }
+echo "configure option $opt"
+printf '%s\n1\n' "$opt" | timeout 300 ./configure > configure.log
 ./compile em_real > compile.log 2>&1 || true
 [ -x main/wrf.exe ] || { grep -i -B2 -A5 "error" compile.log | tail -60; exit 1; }
 mkdir -p "$P/run"
