@@ -40,6 +40,11 @@ def prep(w, state, every_min):
         text = set_key(text, "run_days", "0,")
         text = set_key(text, "run_hours", "0,")
         text = set_key(text, "run_minutes", "0,")
+        # Nudging over by the restart: off, or a restart looks for an analysis its file doesn't have.
+        end = re.search(r"^\s*gfdda_end_h\s*=\s*([\d,\s]+)", text, re.M)
+        rh = json.load(open(info)).get("restart_h")
+        if end and rh is not None and rh >= max(int(x) for x in end.group(1).replace(",", " ").split()):
+            text = set_key(text, "grid_fdda", ", ".join(["0"] * n) + ",")
         for p in glob.glob(os.path.join(state, "wrfrst_*")) + glob.glob(os.path.join(state, "wrf3d_*")):
             shutil.copy(p, w)
         if os.path.isdir(os.path.join(state, "reduced")):
