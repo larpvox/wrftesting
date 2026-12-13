@@ -25,10 +25,9 @@ python "$T/leg.py" prep "$W" "$STATE" 60 || exit 1
 cp "$W/namelist.input" "$O/namelist.input.leg$LEG"
 cd "$W"
 ulimit -s unlimited
-export OMP_NUM_THREADS=$(nproc) OMP_STACKSIZE=512M
-: > rsl.out.0000
+export OMP_NUM_THREADS=1
 t0=$(date +%s)
-timeout "${LIMIT}m" ./wrf.exe >> rsl.out.0000 2>&1 &
+timeout "${LIMIT}m" mpirun --oversubscribe -np "$(nproc)" ./wrf.exe > mpirun.log 2>&1 &
 wp=$!
 while kill -0 $wp 2>/dev/null; do
   sleep 120
@@ -38,7 +37,7 @@ while kill -0 $wp 2>/dev/null; do
 done
 wait $wp; e=$?
 echo "leg $LEG: wrf exit $e after $(( ($(date +%s) - t0) / 60 )) min"
-tail -3 rsl.out.0000
+touch rsl.out.0000; tail -3 rsl.out.0000
 cp rsl.out.0000 "$O/rsl.out.leg$LEG"
 mkdir -p "$O/hours"
 for f in wrf3d_d02_*:00:00; do [ -e "$f" ] && [ ! -e "$O/hours/$(echo "$f" | tr : -).gz" ] && gzip -1 -c "$f" > "$O/hours/$(echo "$f" | tr : -).gz"; done
@@ -57,4 +56,4 @@ if [ $e = 124 ]; then
   du -sh "$NEXT" "$O"/*
   exit 0
 fi
-echo "wrf failed"; tail -40 rsl.out.0000; exit 1
+echo "wrf failed"; tail -40 rsl.error.0000; tail -5 mpirun.log; exit 1

@@ -36,7 +36,7 @@ jobs:
       - if: inputs.n == 1 || steps.st.outcome == 'success'
         name: run
         run: |
-          sudo apt-get install -y -q libnetcdff7 libgomp1 > /dev/null
+          sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libnetcdff7 libgomp1 openmpi-bin > /dev/null
           python -m pip install -q numpy scipy netCDF4
           df -h . | tail -1; nproc; free -g | head -2
           bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$PWD/state" "$PWD/next" 300
