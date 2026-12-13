@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # One leg of a case: CASE's inputs, BIN's wrf.exe and tables, the run in WORK, what it keeps in OUT; from STATE (the
 # leg before's restart, cut frames and station series) when there is one, and stopped at LIMIT minutes, its newest
-# restart then saved to NEXT for the next leg.
+# restart then saved to NEXT for the next leg (as NEXT/state.tar beside leg.json: an artifact refuses the colons in
+# WRF's file names).
 set -uo pipefail
 C=$(realpath "$1"); B=$(realpath "$2"); W=$(realpath -m "$3"); O=$(realpath -m "$4")
 LEG=$5; STATE=${6:-}; NEXT=$(realpath -m "${7:-next}"); LIMIT=${8:-300}
 T=$(dirname "$(realpath "$0")")
+if [ -n "$STATE" ] && [ -f "$STATE/state.tar" ]; then tar -xf "$STATE/state.tar" -C "$STATE" && rm -f "$STATE/state.tar" || exit 1; fi
 if [ "$LEG" -gt 1 ] && [ ! -f "$STATE/leg.json" ]; then echo "nothing to continue"; exit 0; fi
 mkdir -p "$W" "$O"
 cp "$B"/run/* "$W"/
@@ -21,7 +23,7 @@ sed -i 's/^\(  RSURF_EXP = \)5.0 /\13.5 /' "$W/MPTABLE.TBL"
 grep -q "^  RSURF_EXP = 3.5 " "$W/MPTABLE.TBL" || { echo "table not set"; exit 1; }
 cp "$B/wrf.exe" "$W/"
 RUN0=$(python "$T/leg.py" start "$C")
-python "$T/leg.py" prep "$W" "$STATE" 60 || exit 1
+python "$T/leg.py" prep "$W" "$STATE" 30 || exit 1
 cp "$W/namelist.input" "$O/namelist.input.leg$LEG"
 cd "$W"
 ulimit -s unlimited
@@ -53,6 +55,7 @@ if [ $e = 124 ]; then
   python "$T/leg.py" save "$W" "$NEXT" "$RUN0" || exit 1
   python "$T/reduce.py" cut "$W" --domain d02 --all >> "$O/reduce.log" 2>&1
   cp -r reduced "$NEXT/"
+  (cd "$NEXT" && find . -mindepth 1 -maxdepth 1 ! -name leg.json -printf '%P\n' | tar -cf state.tar --remove-files -T -) || exit 1
   du -sh "$NEXT" "$O"/*
   exit 0
 fi

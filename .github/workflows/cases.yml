@@ -42,3 +42,18 @@ jobs:
     if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
     uses: ./.github/workflows/case-leg.yml
     with: {cases: "${{ needs.list.outputs.cases }}", n: 3, key: "${{ needs.build.outputs.key }}"}
+  l4:
+    needs: [list, build, l3]
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    uses: ./.github/workflows/case-leg.yml
+    with: {cases: "${{ needs.list.outputs.cases }}", n: 4, key: "${{ needs.build.outputs.key }}"}
+  l5:
+    needs: [list, build, l4]
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    uses: ./.github/workflows/case-leg.yml
+    with: {cases: "${{ needs.list.outputs.cases }}", n: 5, key: "${{ needs.build.outputs.key }}"}
+  l6:
+    needs: [list, build, l5]
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    uses: ./.github/workflows/case-leg.yml
+    with: {cases: "${{ needs.list.outputs.cases }}", n: 6, key: "${{ needs.build.outputs.key }}"}
