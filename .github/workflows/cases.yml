@@ -2,14 +2,23 @@ name: cases
 on:
   push:
     paths: ["cases/**"]
+permissions: {contents: read, actions: read}
 jobs:
   list:
     runs-on: ubuntu-24.04
     outputs:
       cases: ${{ steps.l.outputs.cases }}
+      from_run: ${{ steps.l.outputs.from_run }}
+      from_n: ${{ steps.l.outputs.from_n }}
     steps:
       - id: l
-        run: echo "cases=$(curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/cases/go | jq -R . | jq -sc 'map(select(length>0)) | unique')" >> "$GITHUB_OUTPUT"
+        run: |
+          base=https://raw.githubusercontent.com/${{ github.repository }}/${{ github.sha }}/cases
+          echo "cases=$(curl -fsSL $base/go | jq -R . | jq -sc 'map(select(length>0)) | unique')" >> "$GITHUB_OUTPUT"
+          from=$(curl -fsSL $base/from 2>/dev/null || true)
+          set -- $from
+          echo "from_run=${1:-}" >> "$GITHUB_OUTPUT"
+          echo "from_n=${2:-1}" >> "$GITHUB_OUTPUT"
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 120
@@ -29,31 +38,55 @@ jobs:
         run: bash tools/build.sh "$PWD/wrfbin"
   l1:
     needs: [list, build]
-    if: needs.list.outputs.cases != '[]'
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 1 }}
     uses: ./.github/workflows/case-leg.yml
-    with: {cases: "${{ needs.list.outputs.cases }}", n: 1, key: "${{ needs.build.outputs.key }}"}
+    with:
+      cases: "${{ needs.list.outputs.cases }}"
+      n: 1
+      key: "${{ needs.build.outputs.key }}"
+      src: "${{ fromJSON(needs.list.outputs.from_n) == 1 && needs.list.outputs.from_run || '' }}"
   l2:
     needs: [list, build, l1]
-    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 2 }}
     uses: ./.github/workflows/case-leg.yml
-    with: {cases: "${{ needs.list.outputs.cases }}", n: 2, key: "${{ needs.build.outputs.key }}"}
+    with:
+      cases: "${{ needs.list.outputs.cases }}"
+      n: 2
+      key: "${{ needs.build.outputs.key }}"
+      src: "${{ fromJSON(needs.list.outputs.from_n) == 2 && needs.list.outputs.from_run || '' }}"
   l3:
     needs: [list, build, l2]
-    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 3 }}
     uses: ./.github/workflows/case-leg.yml
-    with: {cases: "${{ needs.list.outputs.cases }}", n: 3, key: "${{ needs.build.outputs.key }}"}
+    with:
+      cases: "${{ needs.list.outputs.cases }}"
+      n: 3
+      key: "${{ needs.build.outputs.key }}"
+      src: "${{ fromJSON(needs.list.outputs.from_n) == 3 && needs.list.outputs.from_run || '' }}"
   l4:
     needs: [list, build, l3]
-    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 4 }}
     uses: ./.github/workflows/case-leg.yml
-    with: {cases: "${{ needs.list.outputs.cases }}", n: 4, key: "${{ needs.build.outputs.key }}"}
+    with:
+      cases: "${{ needs.list.outputs.cases }}"
+      n: 4
+      key: "${{ needs.build.outputs.key }}"
+      src: "${{ fromJSON(needs.list.outputs.from_n) == 4 && needs.list.outputs.from_run || '' }}"
   l5:
     needs: [list, build, l4]
-    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 5 }}
     uses: ./.github/workflows/case-leg.yml
-    with: {cases: "${{ needs.list.outputs.cases }}", n: 5, key: "${{ needs.build.outputs.key }}"}
+    with:
+      cases: "${{ needs.list.outputs.cases }}"
+      n: 5
+      key: "${{ needs.build.outputs.key }}"
+      src: "${{ fromJSON(needs.list.outputs.from_n) == 5 && needs.list.outputs.from_run || '' }}"
   l6:
     needs: [list, build, l5]
-    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' }}
+    if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 6 }}
     uses: ./.github/workflows/case-leg.yml
-    with: {cases: "${{ needs.list.outputs.cases }}", n: 6, key: "${{ needs.build.outputs.key }}"}
+    with:
+      cases: "${{ needs.list.outputs.cases }}"
+      n: 6
+      key: "${{ needs.build.outputs.key }}"
+      src: "${{ fromJSON(needs.list.outputs.from_n) == 6 && needs.list.outputs.from_run || '' }}"

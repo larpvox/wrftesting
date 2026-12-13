@@ -5,6 +5,7 @@ on:
       cases: {type: string, required: true}
       n: {type: number, required: true}
       key: {type: string, required: true}
+      src: {type: string, required: false, default: ''}
 jobs:
   run:
     runs-on: ubuntu-24.04
@@ -20,7 +21,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: ${{ matrix.case }}-state-${{ inputs.n }}
-          path: state
+          path: ${{ runner.temp }}/state
+          run-id: ${{ inputs.src || github.run_id }}
+          github-token: ${{ inputs.src != '' && github.token || '' }}
       - if: inputs.n == 1 || steps.st.outcome == 'success'
         uses: actions/checkout@v4
         with:
@@ -39,7 +42,7 @@ jobs:
           sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libnetcdff7 libgomp1 openmpi-bin > /dev/null
           python -m pip install -q numpy scipy netCDF4
           df -h . | tail -1; nproc; free -g | head -2
-          bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$PWD/state" "$PWD/next" 300
+          bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$RUNNER_TEMP/state" "$PWD/next" 300
       - if: always()
         id: nx
         run: echo "n=$(( ${{ inputs.n }} + 1 ))" >> "$GITHUB_OUTPUT"
