@@ -1,0 +1,26 @@
+[
+ {
+  "pfx": "s0001",
+  "id": "YMAY",
+  "kind": "metar",
+  "lat": -36.0678,
+  "lon": 146.9581,
+  "withheld": false
+ },
+ {
+  "pfx": "s0002",
+  "id": "YSWG",
+  "kind": "metar",
+  "lat": -35.1583,
+  "lon": 147.4573,
+  "withheld": false
+ },
+ {
+  "pfx": "s0003",
+  "id": "YWGT",
+  "kind": "metar",
+  "lat": -36.4158,
+  "lon": 146.3069,
+  "withheld": false
+ }
+]
