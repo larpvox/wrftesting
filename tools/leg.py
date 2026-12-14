@@ -143,6 +143,18 @@ def save(w, state, run0):
     return 0
 
 
+def variant(w, table, name):
+    """A case's variant (tools/variants.json): its namelist keys set in WORK, its environment printed for run.sh."""
+    v = json.load(open(table))[name]
+    nml = os.path.join(w, "namelist.input")
+    text = open(nml).read()
+    for k, val in v.get("namelist", {}).items():
+        text = set_key(text, k, val)
+    open(nml, "w").write(text)
+    for k, val in v.get("env", {}).items():
+        print(f"export {k}={val}")
+
+
 def main(argv):
     what, w = argv[0], argv[1]
     if what == "prep":
@@ -151,6 +163,8 @@ def main(argv):
         return save(w, argv[2], datetime.strptime(argv[3], FMT))
     elif what == "ts":
         ts_merge(w)
+    elif what == "variant":
+        variant(w, argv[2], argv[3])
     elif what == "start":
         print(start_of(w).strftime(FMT))
     return 0

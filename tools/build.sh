@@ -13,7 +13,7 @@ curl -fsSL -o wrf.tar.gz https://github.com/wrf-model/WRF/releases/download/v4.7
 mkdir WRF && tar -xzf wrf.tar.gz -C WRF --strip-components=1
 cd WRF
 patch -p1 < "$PATCH"
-grep -c "CGH = CGH \* 0.22" phys/noahmp/src/module_sf_noahmplsm.F
+grep -c "CGH = CGH \* CGHK" phys/noahmp/src/module_sf_noahmplsm.F
 menu=$(echo -1 | ./configure 2>/dev/null || true)
 opt=$(echo "$menu" | awk '/GNU \(gfortran\/gcc\)/ && match($0, /[0-9]+\. \(dmpar\)/) {print substr($0, RSTART, RLENGTH)+0; exit}')
 [ -n "$opt" ] || { echo "$menu" | tail -20; exit 1; }

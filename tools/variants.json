@@ -1,0 +1,5 @@
+{
+ "soil1": {"env": {"CGH_K": "1.0"}},
+ "mp28": {"namelist": {"mp_physics": "28, 28,"}},
+ "soil1mp28": {"env": {"CGH_K": "1.0"}, "namelist": {"mp_physics": "28, 28,"}}
+}

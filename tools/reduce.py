@@ -136,6 +136,9 @@ class State:
         out = {}
         q = lambda k: np.maximum(r(k), 0.0) if k in v else np.zeros_like(self.t)
         qc, qi, qs, qv = (q('QCLOUD'), q('QICE'), q('QSNOW'), q('QVAPOR'))
+        # The boundary layer scheme's own cloud (MYNN, icloud_bl: shallow cumulus and stratocumulus the grid doesn't
+        # resolve) where the history has it: the larger of it and the resolved cloud, never both counted.
+        qc, qi = (np.maximum(qc, q('QC_BL')), np.maximum(qi, q('QI_BL')))
         rho = self.p / (RD * self.t * (1.0 + 0.608 * qv))
         dz = np.diff(self.zw, axis=0)
         tau = 1.5 * rho * dz * (qc / (RHO_W * R_LIQ) + (qi + qs) / (RHO_I * R_ICE))

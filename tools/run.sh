@@ -4,7 +4,9 @@
 # restart then saved to NEXT for the next leg (as NEXT/state.tar beside leg.json: an artifact refuses the colons in
 # WRF's file names).
 set -uo pipefail
-C=$(realpath "$1"); B=$(realpath "$2"); W=$(realpath -m "$3"); O=$(realpath -m "$4")
+# A case written CASE+NAME runs the variant NAME of CASE (tools/variants.json).
+VAR=""; case "$1" in *+*) VAR=${1##*+} ;; esac
+C=$(realpath "${1%%+*}"); B=$(realpath "$2"); W=$(realpath -m "$3"); O=$(realpath -m "$4")
 LEG=$5; STATE=${6:-}; NEXT=$(realpath -m "${7:-next}"); LIMIT=${8:-300}
 T=$(dirname "$(realpath "$0")")
 if [ -n "$STATE" ] && [ -f "$STATE/state.tar" ]; then tar -xf "$STATE/state.tar" -C "$STATE" && rm -f "$STATE/state.tar" || exit 1; fi
@@ -24,6 +26,7 @@ grep -q "^  RSURF_EXP = 3.5 " "$W/MPTABLE.TBL" || { echo "table not set"; exit 1
 cp "$B/wrf.exe" "$W/"
 RUN0=$(python "$T/leg.py" start "$C")
 python "$T/leg.py" prep "$W" "$STATE" 30 || exit 1
+if [ -n "$VAR" ]; then eval "$(python "$T/leg.py" variant "$W" "$T/variants.json" "$VAR")" || exit 1; echo "variant $VAR: CGH_K=${CGH_K:-0.22}"; fi
 cp "$W/namelist.input" "$O/namelist.input.leg$LEG"
 cd "$W"
 ulimit -s unlimited

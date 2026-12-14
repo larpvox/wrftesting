@@ -1,18 +1,44 @@
 --- a/phys/noahmp/src/module_sf_noahmplsm.F
 +++ b/phys/noahmp/src/module_sf_noahmplsm.F
-@@ -4088,6 +4088,7 @@
+@@ -4088,6 +4088,20 @@
          CSH = RHOAIR*CPAIR/RAHG
          CEV = RHOAIR*CPAIR / (GAMMAG*(RAWG+RSURF))  ! Barlage: change to ground v3.6
          CGH = 2.0*DF(ISNOW+1)/DZSNSO(ISNOW+1)
-+        IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) CGH = CGH * 0.22
++        ! The ground's heat conductance times CGH_K (the environment; 0.22 unset: fitted on a November day)
++        IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) THEN
++          BLOCK
++            REAL, SAVE :: CGHK = -1.0
++            CHARACTER(LEN=32) :: CGHS
++            INTEGER :: CGHL, CGHE
++            IF (CGHK < 0.0) THEN
++              CGHK = 0.22
++              CALL GET_ENVIRONMENT_VARIABLE('CGH_K', CGHS, CGHL, CGHE)
++              IF (CGHE == 0 .AND. CGHL > 0) READ (CGHS, *) CGHK
++            END IF
++            CGH = CGH * CGHK
++          END BLOCK
++        END IF
  
       loop2: DO ITER = 1, NITERG
  
-@@ -4346,6 +4347,7 @@
+@@ -4346,6 +4347,20 @@
  
          CIR = EMG*SB
          CGH = 2.0*DF(ISNOW+1)/DZSNSO(ISNOW+1)
-+        IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) CGH = CGH * 0.22
++        ! The ground's heat conductance times CGH_K (the environment; 0.22 unset: fitted on a November day)
++        IF (ISNOW == 0 .AND. .NOT. parameters%urban_flag) THEN
++          BLOCK
++            REAL, SAVE :: CGHK = -1.0
++            CHARACTER(LEN=32) :: CGHS
++            INTEGER :: CGHL, CGHE
++            IF (CGHK < 0.0) THEN
++              CGHK = 0.22
++              CALL GET_ENVIRONMENT_VARIABLE('CGH_K', CGHS, CGHL, CGHE)
++              IF (CGHE == 0 .AND. CGHL > 0) READ (CGHS, *) CGHK
++            END IF
++            CGH = CGH * CGHK
++          END BLOCK
++        END IF
  
  ! -----------------------------------------------------------------
        loop3: DO ITER = 1, NITERB  ! begin stability iteration

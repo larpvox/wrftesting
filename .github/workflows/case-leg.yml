@@ -24,12 +24,14 @@ jobs:
           path: ${{ runner.temp }}/state
           run-id: ${{ inputs.src || github.run_id }}
           github-token: ${{ inputs.src != '' && github.token || '' }}
+      - id: d
+        run: c='${{ matrix.case }}'; echo "dir=${c%%+*}" >> "$GITHUB_OUTPUT"
       - if: inputs.n == 1 || steps.st.outcome == 'success'
         uses: actions/checkout@v4
         with:
           sparse-checkout: |
             tools
-            cases/${{ matrix.case }}
+            cases/${{ steps.d.outputs.dir }}
       - if: inputs.n == 1 || steps.st.outcome == 'success'
         uses: actions/cache/restore@v4
         with:
