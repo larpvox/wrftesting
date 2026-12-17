@@ -1,0 +1,178 @@
+[
+ {
+  "pfx": "s0001",
+  "id": "A39",
+  "kind": "metar",
+  "lat": 32.9908,
+  "lon": -111.9185,
+  "withheld": false
+ },
+ {
+  "pfx": "s0002",
+  "id": "AVQ",
+  "kind": "metar",
+  "lat": 32.4096,
+  "lon": -111.2184,
+  "withheld": true
+ },
+ {
+  "pfx": "s0003",
+  "id": "BXK",
+  "kind": "metar",
+  "lat": 33.4204,
+  "lon": -112.6862,
+  "withheld": true
+ },
+ {
+  "pfx": "s0004",
+  "id": "CGZ",
+  "kind": "metar",
+  "lat": 32.9549,
+  "lon": -111.7668,
+  "withheld": true
+ },
+ {
+  "pfx": "s0005",
+  "id": "CHD",
+  "kind": "metar",
+  "lat": 33.27,
+  "lon": -111.81,
+  "withheld": true
+ },
+ {
+  "pfx": "s0006",
+  "id": "DMA",
+  "kind": "metar",
+  "lat": 32.166,
+  "lon": -110.883,
+  "withheld": false
+ },
+ {
+  "pfx": "s0007",
+  "id": "DVT",
+  "kind": "metar",
+  "lat": 33.6883,
+  "lon": -112.0826,
+  "withheld": false
+ },
+ {
+  "pfx": "s0008",
+  "id": "E77",
+  "kind": "metar",
+  "lat": 32.6341,
+  "lon": -110.6467,
+  "withheld": true
+ },
+ {
+  "pfx": "s0009",
+  "id": "FFZ",
+  "kind": "metar",
+  "lat": 33.4608,
+  "lon": -111.7283,
+  "withheld": false
+ },
+ {
+  "pfx": "s0010",
+  "id": "GBN",
+  "kind": "metar",
+  "lat": 32.8875,
+  "lon": -112.72,
+  "withheld": false
+ },
+ {
+  "pfx": "s0011",
+  "id": "GEU",
+  "kind": "metar",
+  "lat": 33.5269,
+  "lon": -112.2951,
+  "withheld": false
+ },
+ {
+  "pfx": "s0012",
+  "id": "GXF",
+  "kind": "metar",
+  "lat": 32.8875,
+  "lon": -112.7199,
+  "withheld": false
+ },
+ {
+  "pfx": "s0013",
+  "id": "GYR",
+  "kind": "metar",
+  "lat": 33.4224,
+  "lon": -112.3736,
+  "withheld": false
+ },
+ {
+  "pfx": "s0014",
+  "id": "IWA",
+  "kind": "metar",
+  "lat": 33.3078,
+  "lon": -111.6555,
+  "withheld": true
+ },
+ {
+  "pfx": "s0015",
+  "id": "LUF",
+  "kind": "metar",
+  "lat": 33.535,
+  "lon": -112.383,
+  "withheld": false
+ },
+ {
+  "pfx": "s0016",
+  "id": "MZJ",
+  "kind": "metar",
+  "lat": 32.51,
+  "lon": -111.3279,
+  "withheld": false
+ },
+ {
+  "pfx": "s0017",
+  "id": "P08",
+  "kind": "metar",
+  "lat": 32.936,
+  "lon": -111.4265,
+  "withheld": false
+ },
+ {
+  "pfx": "s0018",
+  "id": "PHX",
+  "kind": "metar",
+  "lat": 33.4343,
+  "lon": -112.0116,
+  "withheld": false
+ },
+ {
+  "pfx": "s0019",
+  "id": "RYN",
+  "kind": "metar",
+  "lat": 32.1422,
+  "lon": -111.1746,
+  "withheld": false
+ },
+ {
+  "pfx": "s0020",
+  "id": "SDL",
+  "kind": "metar",
+  "lat": 33.6229,
+  "lon": -111.9105,
+  "withheld": true
+ },
+ {
+  "pfx": "s0021",
+  "id": "TUS",
+  "kind": "metar",
+  "lat": 32.1203,
+  "lon": -110.938,
+  "withheld": false
+ },
+ {
+  "pfx": "s0022",
+  "id": "AZT21",
+  "kind": "road",
+  "lat": 33.6797,
+  "lon": -110.573,
+  "withheld": true
+ }
+]
