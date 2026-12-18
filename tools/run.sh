@@ -9,6 +9,8 @@ VAR=""; case "$1" in *+*) VAR=${1##*+} ;; esac
 C=$(realpath "${1%%+*}"); B=$(realpath "$2"); W=$(realpath -m "$3"); O=$(realpath -m "$4")
 LEG=$5; STATE=${6:-}; NEXT=$(realpath -m "${7:-next}"); LIMIT=${8:-300}
 T=$(dirname "$(realpath "$0")")
+# A case with a file named wave keeps w at 3, 4 and 5 km in its frames.
+WAVE=""; [ -f "$C/wave" ] && WAVE="--wave"
 if [ -n "$STATE" ] && [ -f "$STATE/state.tar" ]; then tar -xf "$STATE/state.tar" -C "$STATE" && rm -f "$STATE/state.tar" || exit 1; fi
 if [ "$LEG" -gt 1 ] && [ ! -f "$STATE/leg.json" ]; then echo "nothing to continue"; exit 0; fi
 mkdir -p "$W" "$O"
@@ -36,7 +38,7 @@ timeout "${LIMIT}m" mpirun --oversubscribe -np "$(nproc)" ./wrf.exe > mpirun.log
 wp=$!
 while kill -0 $wp 2>/dev/null; do
   sleep 120
-  python "$T/reduce.py" cut "$W" --domain d02 --delete >> "$O/reduce.log" 2>&1
+  python "$T/reduce.py" cut "$W" --domain d02 $WAVE --delete >> "$O/reduce.log" 2>&1
   ls -t wrfrst_d01_* 2>/dev/null | tail -n +3 | while read -r f; do rm -f "$f" "${f/d01/d02}"; done
   echo "$(( ($(date +%s) - t0) / 60 )) min: $(ls wrfout_d02_* 2>/dev/null | tail -1) $(ls reduced 2>/dev/null | wc -l) cut; $(df -h . | tail -1 | awk '{print $4}') free"
 done
@@ -48,7 +50,7 @@ mkdir -p "$O/hours"
 for f in wrf3d_d02_*:00:00; do [ -e "$f" ] && [ ! -e "$O/hours/$(echo "$f" | tr : -).gz" ] && gzip -1 -c "$f" > "$O/hours/$(echo "$f" | tr : -).gz"; done
 if grep -q "SUCCESS COMPLETE WRF" rsl.out.0000; then
   python "$T/leg.py" ts "$W"
-  python "$T/reduce.py" reduce "$W" "$O/reduced.npz" --domain d02 --delete >> "$O/reduce.log" 2>&1; r=$?
+  python "$T/reduce.py" reduce "$W" "$O/reduced.npz" --domain d02 $WAVE --delete >> "$O/reduce.log" 2>&1; r=$?
   tail -3 "$O/reduce.log"; du -sh "$O"/*
   [ $r = 0 ] && [ -s "$O/reduced.npz" ]
   exit $?
@@ -56,7 +58,7 @@ fi
 if [ $e = 124 ]; then
   mkdir -p "$NEXT"
   python "$T/leg.py" save "$W" "$NEXT" "$RUN0" || exit 1
-  python "$T/reduce.py" cut "$W" --domain d02 --all >> "$O/reduce.log" 2>&1
+  python "$T/reduce.py" cut "$W" --domain d02 $WAVE --all >> "$O/reduce.log" 2>&1
   cp -r reduced "$NEXT/"
   (cd "$NEXT" && find . -mindepth 1 -maxdepth 1 ! -name leg.json -printf '%P\n' | tar -cf state.tar --remove-files -T -) || exit 1
   du -sh "$NEXT" "$O"/*
