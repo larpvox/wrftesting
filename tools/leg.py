@@ -143,6 +143,50 @@ def save(w, state, run0):
     return 0
 
 
+def until(w, t):
+    """The run in w ended at t (its namelist as it was kept as namelist.full, for resume)."""
+    nml = os.path.join(w, "namelist.input")
+    text = open(nml).read()
+    open(os.path.join(w, "namelist.full"), "w").write(text)
+    n = ndom(text)
+    t = datetime.strptime(t, FMT)
+    for k in KEYS:
+        text = set_key(text, f"end_{k}", ", ".join([str(getattr(t, k))] * n) + ",")
+    for k in ("run_days", "run_hours", "run_minutes", "run_seconds"):
+        text = set_key(text, k, "0,")
+    open(nml, "w").write(text)
+    print(f"leg: to {t:%Y-%m-%d %H:%M} first")
+
+
+def resume(w, t, run0):
+    """The run in w on from its restart at t with its whole namelist (until's), as a leg after it would: the series
+    so far kept in prev/, the nudging off where it has ended by t."""
+    t = datetime.strptime(t, FMT)
+    rh = (t - run0).total_seconds() / 3600.0
+    ts_merge(w, rh)
+    os.makedirs(os.path.join(w, "prev"), exist_ok=True)
+    for p in glob.glob(os.path.join(w, "*.TS")):
+        shutil.move(p, os.path.join(w, "prev", os.path.basename(p)))
+    json.dump({"restart": t.strftime(FMT), "restart_h": rh}, open(os.path.join(w, "prev", "leg.json"), "w"))
+    text = open(os.path.join(w, "namelist.full")).read()
+    n = ndom(text)
+    for k in KEYS:
+        text = set_key(text, f"start_{k}", ", ".join([str(getattr(t, k))] * n) + ",")
+    text = set_key(text, "restart", ".true.,")
+    for k in ("run_days", "run_hours", "run_minutes", "run_seconds"):
+        text = set_key(text, k, "0,")
+    end = re.search(r"^\s*gfdda_end_h\s*=\s*([\d,\s]+)", text, re.M)
+    if end and rh >= max(int(x) for x in end.group(1).replace(",", " ").split()):
+        text = set_key(text, "grid_fdda", ", ".join(["0"] * n) + ",")
+    end = re.search(r"^\s*fdda_end\s*=\s*([\d.,\s]+)", text, re.M)
+    if end and re.search(r"^\s*obs_nudge_opt", text, re.M) and \
+            rh * 60 >= max(float(x) for x in end.group(1).replace(",", " ").split()):
+        text = set_key(text, "obs_nudge_opt", ", ".join(["0"] * n) + ",")
+    open(os.path.join(w, "namelist.input"), "w").write(text)
+    os.remove(os.path.join(w, "namelist.full"))
+    print(f"leg: on from {t:%Y-%m-%d %H:%M}")
+
+
 def variant(w, table, name):
     """A case's variant (tools/variants.json): its namelist keys set in WORK, its environment printed for run.sh."""
     v = json.load(open(table))[name]
@@ -165,6 +209,10 @@ def main(argv):
         ts_merge(w)
     elif what == "variant":
         variant(w, argv[2], argv[3])
+    elif what == "until":
+        until(w, argv[2])
+    elif what == "resume":
+        resume(w, argv[2], datetime.strptime(argv[3], FMT))
     elif what == "start":
         print(start_of(w).strftime(FMT))
     return 0

@@ -29,20 +29,36 @@ cp "$B/wrf.exe" "$W/"
 RUN0=$(python "$T/leg.py" start "$C")
 python "$T/leg.py" prep "$W" "$STATE" 30 || exit 1
 if [ -n "$VAR" ]; then eval "$(python "$T/leg.py" variant "$W" "$T/variants.json" "$VAR")" || exit 1; echo "variant $VAR: CGH_K=${CGH_K:-0.22}"; fi
+# A case with sky_d0N.npz and sky.py (the clouds at the start of its forecast, after its warm-up): run to that time
+# first, the sky put into the restart there (sky.py apply), then on from it.
+SKY=""; [ -f "$W/sky.py" ] && SKY=$(cd "$W" && python sky.py when "$W")
+[ -n "$SKY" ] && python "$T/leg.py" until "$W" "$SKY"
 cp "$W/namelist.input" "$O/namelist.input.leg$LEG"
 cd "$W"
 ulimit -s unlimited
 export OMP_NUM_THREADS=1
 t0=$(date +%s)
-timeout "${LIMIT}m" mpirun --oversubscribe -np "$(nproc)" ./wrf.exe > mpirun.log 2>&1 &
-wp=$!
-while kill -0 $wp 2>/dev/null; do
-  sleep 120
-  python "$T/reduce.py" cut "$W" --domain d02 $WAVE --delete >> "$O/reduce.log" 2>&1
-  ls -t wrfrst_d01_* 2>/dev/null | tail -n +3 | while read -r f; do rm -f "$f" "${f/d01/d02}"; done
-  echo "$(( ($(date +%s) - t0) / 60 )) min: $(ls wrfout_d02_* 2>/dev/null | tail -1) $(ls reduced 2>/dev/null | wc -l) cut; $(df -h . | tail -1 | awk '{print $4}') free"
-done
-wait $wp; e=$?
+run_wrf() {
+  timeout "${1}m" mpirun --oversubscribe -np "$(nproc)" ./wrf.exe > mpirun.log 2>&1 &
+  wp=$!
+  while kill -0 $wp 2>/dev/null; do
+    sleep 120
+    python "$T/reduce.py" cut "$W" --domain d02 $WAVE --delete >> "$O/reduce.log" 2>&1
+    ls -t wrfrst_d01_* 2>/dev/null | tail -n +3 | while read -r f; do rm -f "$f" "${f/d01/d02}"; done
+    echo "$(( ($(date +%s) - t0) / 60 )) min: $(ls wrfout_d02_* 2>/dev/null | tail -1) $(ls reduced 2>/dev/null | wc -l) cut; $(df -h . | tail -1 | awk '{print $4}') free"
+  done
+  wait $wp; e=$?
+}
+run_wrf "$LIMIT"
+if [ -n "$SKY" ] && [ $e = 0 ] && grep -q "SUCCESS COMPLETE WRF" rsl.out.0000; then
+  echo "leg $LEG: at $SKY after $(( ($(date +%s) - t0) / 60 )) min"
+  python sky.py apply "$W" "$SKY" | tee -a "$O/sky.log" || exit 1
+  mv rsl.out.0000 "$O/rsl.out.leg${LEG}.to-sky"
+  python "$T/leg.py" resume "$W" "$SKY" "$RUN0" || exit 1
+  cp namelist.input "$O/namelist.input.leg${LEG}.from-sky"
+  left=$(( LIMIT - ($(date +%s) - t0) / 60 ))
+  if [ $left -gt 10 ]; then run_wrf "$left"; else e=124; fi
+fi
 echo "leg $LEG: wrf exit $e after $(( ($(date +%s) - t0) / 60 )) min"
 touch rsl.out.0000; tail -3 rsl.out.0000
 cp rsl.out.0000 "$O/rsl.out.leg$LEG"
