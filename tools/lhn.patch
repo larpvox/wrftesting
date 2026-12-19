@@ -1,0 +1,180 @@
+--- a/Registry/Registry.EM_COMMON	2026-12-18 22:37:51.136692293 +0000
++++ b/Registry/Registry.EM_COMMON	2026-12-18 22:38:29.088578667 +0000
+@@ -1733,6 +1733,12 @@
+ state   real    swddir_ref   ij     misc         1         -     rd     "swddir_ref" "" ""
+ # jararias 2013/11
+ state   real    aod5502d     ij     misc         1         -     i{15}r "AOD5502D"   "Total aerosol optical depth at 550 nm" ""
++# Latent heat nudging (lhn_opt): the observed surface rain rate read every auxinput19_interval_m (negative where no
++# radar saw), the model's own rate smoothed, and each column's factor on its microphysics heating and heating added
++state   real    lhn_rr       ij     misc         1         -     i{19}r "LHN_RR"     "observed surface rain rate for latent heat nudging, negative where unseen" "mm h-1"
++state   real    lhn_mrr      ij     misc         1         -     r      "LHN_MRR"    "model surface rain rate, a 10 min running mean, for latent heat nudging" "mm h-1"
++state   real    lhn_fac      ij     misc         1         -     -      "LHN_FAC"    "latent heat nudging: the factor on the microphysics heating" ""
++state   real    lhn_add      ikj    misc         1         -     -      "LHN_ADD"    "latent heat nudging: heating added where the model has no rain" "K s-1"
+ state   real    angexp2d     ij     misc         1         -     i{15}r "ANGEXP2D"   "Aerosol Angstrom exponent" ""
+ state   real    aerssa2d     ij     misc         1         -     i{15}r "AERSSA2D"   "Aerosol single-scattering albedo" ""
+ state   real    aerasy2d     ij     misc         1         -     i{15}r "AERASY2D"   "Aerosol asymmetry factor" ""
+@@ -2674,6 +2680,8 @@
+ rconfig   integer acc_phy_tend            namelist,physics      max_domains    0       rh    "acc_phy_tend"       "option to output accumulated physics tendencies"   "flag"
+ 
+ # MAD-WRF
++rconfig   integer lhn_opt             namelist,physics      max_domains    0       rh    "lhn_opt"     "latent heat nudging toward observed rain: 0 off, 1 on" ""
++rconfig   real    lhn_end_h           namelist,physics      max_domains    0.      rh    "lhn_end_h"   "latent heat nudging ends this many hours into the run" "h"
+ rconfig   integer madwrf_opt          namelist,physics      1              0       rh    "madwrf_opt" "MAD-WRF model" "0: off, 1: Advect/diffuse hydromets, 2: Nudge advected/diffused hydrometes to model state"
+ rconfig   real    madwrf_dt_relax            namelist,physics      1              60.     rh    "madwrf_dt_relax" "Relaxation time for hydrometeor nudging"  "s"
+ rconfig   real    madwrf_dt_nudge            namelist,physics      1              60.     rh    "madwrf_dt_nudge" "Temporal period for hydrometeor nudging"  "Min"
+--- a/dyn_em/module_big_step_utilities_em.F	2026-12-18 22:37:51.508692315 +0000
++++ b/dyn_em/module_big_step_utilities_em.F	2026-12-18 22:38:29.089943667 +0000
+@@ -5596,6 +5596,7 @@
+                                        qc,qc_diabatic,            &
+                                        th_phy_m_t0,               &
+                                        config_flags,              &
++                                       lhn_fac, lhn_add,          &
+ #if ( WRF_DFI_RADAR == 1 )
+                                        dfi_tten_rad,dfi_stage,    &
+ #endif
+@@ -5638,6 +5639,10 @@
+ 
+    REAL mpten, mptenmax, mptenmin
+    REAL :: qvten,qcten
++   REAL, DIMENSION( ims:ime , jms:jme ), INTENT(IN) :: lhn_fac
++   REAL, DIMENSION( ims:ime , kms:kme, jms:jme ), INTENT(IN) :: lhn_add
++   REAL :: lhinc
++   REAL, PARAMETER :: lhn_cap = 50./3600.
+ 
+    REAL, DIMENSION( ims:ime , jms:jme ),  INTENT(INOUT) ::  mut
+ 
+@@ -5705,6 +5710,12 @@
+        endif
+           mpten=min(config_flags%mp_tend_lim*dt, mpten)
+           mpten=max(-config_flags%mp_tend_lim*dt, mpten)
++! Latent heat nudging (lhn_prepare): the column's microphysics heating scaled, and heating added where the model has
++! no rain and the radar has, the change at most lhn_cap (K s-1)
++          IF ( config_flags%lhn_opt .EQ. 1 ) THEN
++             lhinc = mpten*(lhn_fac(i,j) - 1.) + lhn_add(i,k,j)*dt
++             mpten = mpten + MAX(-lhn_cap*dt, MIN(lhn_cap*dt, lhinc))
++          ENDIF
+ 
+ #if ( WRF_DFI_RADAR == 1 )
+ !compiler error, not handled yet
+@@ -5785,6 +5796,95 @@
+ 
+ !----------------------------------------------------------------
+ 
++   SUBROUTINE lhn_prepare( lhn_rr, lhn_mrr, lhn_fac, lhn_add, qv, rainncv,  &
++                           th_phy, pi_phy, rho, dz8w, dt, xtime, lhn_end_h, &
++                           ids,ide, jds,jde, kds,kde,                       &
++                           ims,ime, jms,jme, kms,kme,                       &
++                           its,ite, jts,jte, kts,kte )
++!<DESCRIPTION>
++! Latent heat nudging toward the observed surface rain, after COSMO's and ICON's (Jones and Macpherson 1997,
++! Meteorol. Appl. 4; Stephan et al. 2008, Mon. Wea. Rev. 136): until lhn_end_h, each column's microphysics heating
++! is scaled by the observed rain rate over the model's (a 10 min running mean of its surface rain), within
++! fac_min..fac_max; a column the radar sees dry and the model rains has its heating scaled by fac_min; where the
++! radar has rain and the model none, the rain's latent heat is added in a sine-shaped column from its cloud base
++! (the first level from 500 m over the ground where the air is 80 % humid, at most 4 km up) to the -30 C level (at
++! least 3 km deep, at most 12 km over the ground), with the vapour that keeps its relative humidity. Where no radar
++! saw (lhn_rr < 0) nothing changes. moist_physics_finish_em applies lhn_fac and lhn_add.
++!</DESCRIPTION>
++   IMPLICIT NONE
++   INTEGER, INTENT(IN) :: ids,ide, jds,jde, kds,kde, ims,ime, jms,jme, kms,kme, its,ite, jts,jte, kts,kte
++   REAL, DIMENSION( ims:ime , jms:jme ), INTENT(IN)    :: lhn_rr, rainncv
++   REAL, DIMENSION( ims:ime , jms:jme ), INTENT(INOUT) :: lhn_mrr
++   REAL, DIMENSION( ims:ime , jms:jme ), INTENT(OUT)   :: lhn_fac
++   REAL, DIMENSION( ims:ime , kms:kme, jms:jme ), INTENT(OUT)   :: lhn_add
++   REAL, DIMENSION( ims:ime , kms:kme, jms:jme ), INTENT(INOUT) :: qv
++   REAL, DIMENSION( ims:ime , kms:kme, jms:jme ), INTENT(IN)    :: th_phy, pi_phy, rho, dz8w
++   REAL, INTENT(IN) :: dt, xtime, lhn_end_h
++   REAL, PARAMETER :: tau = 600., r_wet = 0.5, r_dry = 0.1, fac_min = 0.5, fac_max = 2.
++   REAL, PARAMETER :: xlv = 2.5e6, cpd = 1004.5, rd = 287.04, rv = 461.6, pi_c = 3.14159265
++   INTEGER :: i, j, k, i_end, j_end, k_end
++   REAL :: rate, ro, rm, zk, zb, zt, tk, pk, es, qs, wsum, s, heat
++   REAL, DIMENSION( kms:kme ) :: z
++   LOGICAL :: on
++
++   i_end = min(ite, ide-1)
++   j_end = min(jte, jde-1)
++   k_end = min(kte, kde-1)
++   on = xtime <= lhn_end_h*60.
++   DO j = jts, j_end
++   DO i = its, i_end
++      rate = MAX(0., rainncv(i,j)) / dt * 3600.
++      lhn_mrr(i,j) = lhn_mrr(i,j) + (rate - lhn_mrr(i,j)) * MIN(1., dt/tau)
++      lhn_fac(i,j) = 1.
++      DO k = kts, k_end
++         lhn_add(i,k,j) = 0.
++      ENDDO
++      IF ( .NOT. on .OR. lhn_rr(i,j) < 0. ) CYCLE
++      ro = lhn_rr(i,j)
++      rm = lhn_mrr(i,j)
++      IF ( ro >= r_wet .AND. rm >= r_wet ) THEN
++         lhn_fac(i,j) = MIN(fac_max, MAX(fac_min, ro/rm))
++      ELSE IF ( ro < r_dry .AND. rm >= r_wet ) THEN
++         lhn_fac(i,j) = fac_min
++      ELSE IF ( ro >= r_wet .AND. rm < r_wet ) THEN
++         zk = 0.
++         zb = -1.
++         zt = -1.
++         DO k = kts, k_end
++            z(k) = zk + 0.5*dz8w(i,k,j)
++            zk = zk + dz8w(i,k,j)
++            tk = th_phy(i,k,j)*pi_phy(i,k,j)
++            pk = 1.e5*pi_phy(i,k,j)**(cpd/rd)
++            es = 611.2*EXP(17.67*(tk-273.15)/(tk-29.65))
++            qs = 0.622*es/MAX(pk-es, 1.)
++            IF ( zb < 0. .AND. z(k) >= 500. .AND. (qv(i,k,j) >= 0.8*qs .OR. z(k) >= 4000.) ) zb = z(k)
++            IF ( zb >= 0. .AND. zt < 0. .AND. tk <= 243.15 .AND. z(k) >= zb + 3000. ) zt = z(k)
++         ENDDO
++         IF ( zb < 0. ) CYCLE
++         IF ( zt < 0. ) zt = MIN(12000., z(k_end))
++         zt = MIN(zt, 12000.)
++         IF ( zt <= zb + 500. ) CYCLE
++         wsum = 0.
++         DO k = kts, k_end
++            IF ( z(k) > zb .AND. z(k) < zt ) wsum = wsum + rho(i,k,j)*dz8w(i,k,j)*SIN(pi_c*(z(k)-zb)/(zt-zb))
++         ENDDO
++         IF ( wsum <= 0. ) CYCLE
++         DO k = kts, k_end
++            IF ( z(k) > zb .AND. z(k) < zt ) THEN
++               s = SIN(pi_c*(z(k)-zb)/(zt-zb))
++               heat = xlv*(ro - rm)/3.6e6*1000.*s/(cpd*wsum)
++               lhn_add(i,k,j) = heat/pi_phy(i,k,j)
++               tk = th_phy(i,k,j)*pi_phy(i,k,j)
++               qv(i,k,j) = qv(i,k,j)*(1. + xlv/(rv*tk*tk)*heat*dt)
++            ENDIF
++         ENDDO
++      ENDIF
++   ENDDO
++   ENDDO
++   END SUBROUTINE lhn_prepare
++
++!----------------------------------------------------------------
++
+ 
+    SUBROUTINE init_module_big_step
+    END SUBROUTINE init_module_big_step
+--- a/dyn_em/solve_em.F	2026-12-18 22:37:51.692692326 +0000
++++ b/dyn_em/solve_em.F	2026-12-18 22:38:29.090754037 +0000
+@@ -4088,12 +4088,23 @@
+        ENDIF
+        ENDIF
+ 
++       IF ( config_flags%lhn_opt .EQ. 1 ) THEN
++         CALL lhn_prepare( grid%lhn_rr, grid%lhn_mrr, grid%lhn_fac, grid%lhn_add,      &
++                           moist(ims,kms,jms,P_QV), grid%rainncv, th_phy, pi_phy,         &
++                           grid%rho, dz8w, dtm, grid%xtime, config_flags%lhn_end_h,       &
++                           ids, ide, jds, jde, kds, kde,                                  &
++                           ims, ime, jms, jme, kms, kme,                                  &
++                           its, ite, jts, jte,                                            &
++                           k_start    , k_end                                             )
++       ENDIF
++
+        CALL moist_physics_finish_em( grid%t_2, grid%t_1, t0, grid%muts, th_phy,  &
+                                      grid%h_diabatic, dtm,                       &
+                                      moist(ims,kms,jms,P_QV),grid%qv_diabatic,   &
+                                      moist(ims,kms,jms,P_QC),grid%qc_diabatic,   &
+                                      grid%th_phy_m_t0,                           &
+                                      config_flags,                               &
++                                     grid%lhn_fac, grid%lhn_add,                 &
+ #if ( WRF_DFI_RADAR == 1 )
+                                      grid%dfi_tten_rad,grid%dfi_stage,           &
+ #endif

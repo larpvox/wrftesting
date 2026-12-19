@@ -26,6 +26,19 @@ def ndom(text):
     return int(re.search(r"^\s*max_dom\s*=\s*(\d+)", text, re.M).group(1))
 
 
+def lhn_on(text, rh, n):
+    """The radar's latent heat nudging from a restart rh hours into the run: its stream's end counted from the
+    restart (WRF's alarms run from the restart's start), off with its stream once lhn_end_h is past."""
+    end = re.search(r"^\s*lhn_end_h\s*=\s*([\d.,\s]+)", text, re.M)
+    if not end or not re.search(r"^\s*lhn_opt\s*=\s*1", text, re.M):
+        return text
+    left = max(float(x) for x in end.group(1).replace(",", " ").split()) * 60 - rh * 60
+    if left <= 0:
+        text = set_key(text, "lhn_opt", ", ".join(["0"] * n) + ",")
+        return set_key(text, "auxinput19_interval_m", ", ".join(["0"] * n) + ",")
+    return set_key(text, "auxinput19_end_m", ", ".join([str(int(round(left)))] * n) + ",")
+
+
 def prep(w, state, every_min):
     nml = os.path.join(w, "namelist.input")
     text = open(nml).read()
@@ -45,6 +58,8 @@ def prep(w, state, every_min):
         rh = json.load(open(info)).get("restart_h")
         if end and rh is not None and rh >= max(int(x) for x in end.group(1).replace(",", " ").split()):
             text = set_key(text, "grid_fdda", ", ".join(["0"] * n) + ",")
+        if rh is not None:
+            text = lhn_on(text, rh, n)
         for p in glob.glob(os.path.join(state, "wrfrst_*")) + glob.glob(os.path.join(state, "wrf3d_*")):
             shutil.copy(p, w)
         if os.path.isdir(os.path.join(state, "reduced")):
@@ -182,6 +197,7 @@ def resume(w, t, run0):
     if end and re.search(r"^\s*obs_nudge_opt", text, re.M) and \
             rh * 60 >= max(float(x) for x in end.group(1).replace(",", " ").split()):
         text = set_key(text, "obs_nudge_opt", ", ".join(["0"] * n) + ",")
+    text = lhn_on(text, rh, n)
     open(os.path.join(w, "namelist.input"), "w").write(text)
     os.remove(os.path.join(w, "namelist.full"))
     print(f"leg: on from {t:%Y-%m-%d %H:%M}")

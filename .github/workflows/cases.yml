@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@v4
         with: {sparse-checkout: tools}
       - id: k
-        run: echo "key=wrf-471-dmpar-${{ hashFiles('tools/lsm.patch', 'tools/build.sh') }}" >> "$GITHUB_OUTPUT"
+        run: echo "key=wrf-471-dmpar-${{ hashFiles('tools/lsm.patch', 'tools/lhn.patch', 'tools/build.sh') }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: c
         with:
