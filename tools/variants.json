@@ -22,5 +22,13 @@
    "lhn_opt": "0, 0,",
    "auxinput19_interval_m": "0, 0,"
   }
+ },
+ "ysu": {
+  "namelist": {
+   "bl_pbl_physics": "1, 1,",
+   "sf_sfclay_physics": "1, 1,",
+   "lhn_opt": "0, 0,",
+   "auxinput19_interval_m": "0, 0,"
+  }
  }
 }
