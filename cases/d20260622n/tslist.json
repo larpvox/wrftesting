@@ -1,0 +1,890 @@
+[
+ {
+  "pfx": "s0001",
+  "id": "APA",
+  "kind": "metar",
+  "lat": 39.57,
+  "lon": -104.85,
+  "withheld": false
+ },
+ {
+  "pfx": "s0002",
+  "id": "BDU",
+  "kind": "metar",
+  "lat": 40.0394,
+  "lon": -105.2258,
+  "withheld": true
+ },
+ {
+  "pfx": "s0003",
+  "id": "BJC",
+  "kind": "metar",
+  "lat": 39.9088,
+  "lon": -105.1172,
+  "withheld": false
+ },
+ {
+  "pfx": "s0004",
+  "id": "BKF",
+  "kind": "metar",
+  "lat": 39.7017,
+  "lon": -104.7517,
+  "withheld": false
+ },
+ {
+  "pfx": "s0005",
+  "id": "CFO",
+  "kind": "metar",
+  "lat": 39.7841,
+  "lon": -104.5376,
+  "withheld": true
+ },
+ {
+  "pfx": "s0006",
+  "id": "DEN",
+  "kind": "metar",
+  "lat": 39.8328,
+  "lon": -104.6575,
+  "withheld": true
+ },
+ {
+  "pfx": "s0007",
+  "id": "EIK",
+  "kind": "metar",
+  "lat": 40.0102,
+  "lon": -105.048,
+  "withheld": false
+ },
+ {
+  "pfx": "s0008",
+  "id": "FMM",
+  "kind": "metar",
+  "lat": 40.334,
+  "lon": -103.8041,
+  "withheld": false
+ },
+ {
+  "pfx": "s0009",
+  "id": "FNL",
+  "kind": "metar",
+  "lat": 40.4518,
+  "lon": -105.0113,
+  "withheld": true
+ },
+ {
+  "pfx": "s0010",
+  "id": "FTG",
+  "kind": "metar",
+  "lat": 39.7852,
+  "lon": -104.5431,
+  "withheld": true
+ },
+ {
+  "pfx": "s0011",
+  "id": "GXY",
+  "kind": "metar",
+  "lat": 40.4374,
+  "lon": -104.6332,
+  "withheld": false
+ },
+ {
+  "pfx": "s0012",
+  "id": "LMO",
+  "kind": "metar",
+  "lat": 40.1637,
+  "lon": -105.163,
+  "withheld": true
+ },
+ {
+  "pfx": "s0013",
+  "id": "MNH",
+  "kind": "metar",
+  "lat": 39.2231,
+  "lon": -104.6422,
+  "withheld": true
+ },
+ {
+  "pfx": "s0014",
+  "id": "CO001",
+  "kind": "road",
+  "lat": 39.5562,
+  "lon": -104.8718,
+  "withheld": false
+ },
+ {
+  "pfx": "s0015",
+  "id": "CO002",
+  "kind": "road",
+  "lat": 39.543,
+  "lon": -104.8697,
+  "withheld": false
+ },
+ {
+  "pfx": "s0016",
+  "id": "CO003",
+  "kind": "road",
+  "lat": 39.7806,
+  "lon": -104.9502,
+  "withheld": true
+ },
+ {
+  "pfx": "s0017",
+  "id": "CO004",
+  "kind": "road",
+  "lat": 39.9883,
+  "lon": -105.2498,
+  "withheld": false
+ },
+ {
+  "pfx": "s0018",
+  "id": "CO005",
+  "kind": "road",
+  "lat": 39.6945,
+  "lon": -104.9869,
+  "withheld": true
+ },
+ {
+  "pfx": "s0019",
+  "id": "CO006",
+  "kind": "road",
+  "lat": 39.7442,
+  "lon": -105.0165,
+  "withheld": true
+ },
+ {
+  "pfx": "s0020",
+  "id": "CO007",
+  "kind": "road",
+  "lat": 39.5545,
+  "lon": -105.0842,
+  "withheld": true
+ },
+ {
+  "pfx": "s0021",
+  "id": "CO008",
+  "kind": "road",
+  "lat": 39.7125,
+  "lon": -105.1948,
+  "withheld": true
+ },
+ {
+  "pfx": "s0022",
+  "id": "CO009",
+  "kind": "road",
+  "lat": 39.6986,
+  "lon": -105.181,
+  "withheld": true
+ },
+ {
+  "pfx": "s0023",
+  "id": "CO010",
+  "kind": "road",
+  "lat": 40.0002,
+  "lon": -104.9815,
+  "withheld": false
+ },
+ {
+  "pfx": "s0024",
+  "id": "CO011",
+  "kind": "road",
+  "lat": 39.7715,
+  "lon": -104.8101,
+  "withheld": false
+ },
+ {
+  "pfx": "s0025",
+  "id": "CO012",
+  "kind": "road",
+  "lat": 39.7365,
+  "lon": -104.9363,
+  "withheld": false
+ },
+ {
+  "pfx": "s0026",
+  "id": "CO014",
+  "kind": "road",
+  "lat": 39.8713,
+  "lon": -104.994,
+  "withheld": false
+ },
+ {
+  "pfx": "s0027",
+  "id": "CO015",
+  "kind": "road",
+  "lat": 39.7744,
+  "lon": -104.998,
+  "withheld": true
+ },
+ {
+  "pfx": "s0028",
+  "id": "CO016",
+  "kind": "road",
+  "lat": 39.7797,
+  "lon": -104.9889,
+  "withheld": true
+ },
+ {
+  "pfx": "s0029",
+  "id": "CO017",
+  "kind": "road",
+  "lat": 39.7521,
+  "lon": -105.2162,
+  "withheld": true
+ },
+ {
+  "pfx": "s0030",
+  "id": "CO018",
+  "kind": "road",
+  "lat": 39.985,
+  "lon": -105.0969,
+  "withheld": false
+ },
+ {
+  "pfx": "s0031",
+  "id": "CO020",
+  "kind": "road",
+  "lat": 39.6418,
+  "lon": -105.085,
+  "withheld": true
+ },
+ {
+  "pfx": "s0032",
+  "id": "CO021",
+  "kind": "road",
+  "lat": 39.995,
+  "lon": -105.27,
+  "withheld": false
+ },
+ {
+  "pfx": "s0033",
+  "id": "CO022",
+  "kind": "road",
+  "lat": 39.6819,
+  "lon": -104.837,
+  "withheld": false
+ },
+ {
+  "pfx": "s0034",
+  "id": "CO023",
+  "kind": "road",
+  "lat": 39.6587,
+  "lon": -104.8422,
+  "withheld": false
+ },
+ {
+  "pfx": "s0035",
+  "id": "CO024",
+  "kind": "road",
+  "lat": 39.6971,
+  "lon": -104.8287,
+  "withheld": false
+ },
+ {
+  "pfx": "s0036",
+  "id": "CO037",
+  "kind": "road",
+  "lat": 40.3211,
+  "lon": -104.9805,
+  "withheld": true
+ },
+ {
+  "pfx": "s0037",
+  "id": "CO038",
+  "kind": "road",
+  "lat": 40.1103,
+  "lon": -104.5658,
+  "withheld": false
+ },
+ {
+  "pfx": "s0038",
+  "id": "CO039",
+  "kind": "road",
+  "lat": 40.2485,
+  "lon": -104.0375,
+  "withheld": false
+ },
+ {
+  "pfx": "s0039",
+  "id": "CO040",
+  "kind": "road",
+  "lat": 40.0013,
+  "lon": -105.2592,
+  "withheld": false
+ },
+ {
+  "pfx": "s0040",
+  "id": "CO044",
+  "kind": "road",
+  "lat": 40.0827,
+  "lon": -105.4965,
+  "withheld": false
+ },
+ {
+  "pfx": "s0041",
+  "id": "CO050",
+  "kind": "road",
+  "lat": 40.4334,
+  "lon": -104.9918,
+  "withheld": true
+ },
+ {
+  "pfx": "s0042",
+  "id": "CO051",
+  "kind": "road",
+  "lat": 40.42,
+  "lon": -104.734,
+  "withheld": false
+ },
+ {
+  "pfx": "s0043",
+  "id": "CO052",
+  "kind": "road",
+  "lat": 40.1756,
+  "lon": -104.9802,
+  "withheld": true
+ },
+ {
+  "pfx": "s0044",
+  "id": "CO053",
+  "kind": "road",
+  "lat": 39.6659,
+  "lon": -104.6457,
+  "withheld": true
+ },
+ {
+  "pfx": "s0045",
+  "id": "CO065",
+  "kind": "road",
+  "lat": 39.7106,
+  "lon": -105.2943,
+  "withheld": true
+ },
+ {
+  "pfx": "s0046",
+  "id": "CO066",
+  "kind": "road",
+  "lat": 39.3125,
+  "lon": -103.8236,
+  "withheld": true
+ },
+ {
+  "pfx": "s0047",
+  "id": "CO071",
+  "kind": "road",
+  "lat": 39.7209,
+  "lon": -105.41,
+  "withheld": true
+ },
+ {
+  "pfx": "s0048",
+  "id": "CO072",
+  "kind": "road",
+  "lat": 39.7388,
+  "lon": -104.4332,
+  "withheld": false
+ },
+ {
+  "pfx": "s0049",
+  "id": "CO073",
+  "kind": "road",
+  "lat": 39.4865,
+  "lon": -104.8723,
+  "withheld": false
+ },
+ {
+  "pfx": "s0050",
+  "id": "CO074",
+  "kind": "road",
+  "lat": 39.5105,
+  "lon": -104.8712,
+  "withheld": false
+ },
+ {
+  "pfx": "s0051",
+  "id": "CO075",
+  "kind": "road",
+  "lat": 39.4248,
+  "lon": -104.8767,
+  "withheld": true
+ },
+ {
+  "pfx": "s0052",
+  "id": "CO106",
+  "kind": "road",
+  "lat": 39.6289,
+  "lon": -104.7992,
+  "withheld": false
+ },
+ {
+  "pfx": "s0053",
+  "id": "CO107",
+  "kind": "road",
+  "lat": 39.6856,
+  "lon": -104.7992,
+  "withheld": false
+ },
+ {
+  "pfx": "s0054",
+  "id": "CO108",
+  "kind": "road",
+  "lat": 40.375,
+  "lon": -105.098,
+  "withheld": true
+ },
+ {
+  "pfx": "s0055",
+  "id": "CO109",
+  "kind": "road",
+  "lat": 39.8656,
+  "lon": -105.24,
+  "withheld": false
+ },
+ {
+  "pfx": "s0056",
+  "id": "CO112",
+  "kind": "road",
+  "lat": 40.3692,
+  "lon": -105.0725,
+  "withheld": true
+ },
+ {
+  "pfx": "s0057",
+  "id": "CO113",
+  "kind": "road",
+  "lat": 40.4008,
+  "lon": -105.4187,
+  "withheld": false
+ },
+ {
+  "pfx": "s0058",
+  "id": "CO114",
+  "kind": "road",
+  "lat": 40.4007,
+  "lon": -105.4187,
+  "withheld": false
+ },
+ {
+  "pfx": "s0059",
+  "id": "CO129",
+  "kind": "road",
+  "lat": 40.3639,
+  "lon": -104.6966,
+  "withheld": false
+ },
+ {
+  "pfx": "s0060",
+  "id": "CO143",
+  "kind": "road",
+  "lat": 39.7403,
+  "lon": -105.5,
+  "withheld": false
+ },
+ {
+  "pfx": "s0061",
+  "id": "CO144",
+  "kind": "road",
+  "lat": 39.7906,
+  "lon": -104.9884,
+  "withheld": true
+ },
+ {
+  "pfx": "s0062",
+  "id": "CO145",
+  "kind": "road",
+  "lat": 39.6846,
+  "lon": -104.958,
+  "withheld": true
+ },
+ {
+  "pfx": "s0063",
+  "id": "CO146",
+  "kind": "road",
+  "lat": 39.7839,
+  "lon": -105.0958,
+  "withheld": true
+ },
+ {
+  "pfx": "s0064",
+  "id": "CO148",
+  "kind": "road",
+  "lat": 39.7129,
+  "lon": -105.0004,
+  "withheld": true
+ },
+ {
+  "pfx": "s0065",
+  "id": "CO150",
+  "kind": "road",
+  "lat": 39.5564,
+  "lon": -104.87,
+  "withheld": false
+ },
+ {
+  "pfx": "s0066",
+  "id": "CO151",
+  "kind": "road",
+  "lat": 39.5801,
+  "lon": -104.8767,
+  "withheld": false
+ },
+ {
+  "pfx": "s0067",
+  "id": "CO156",
+  "kind": "road",
+  "lat": 39.9717,
+  "lon": -104.9884,
+  "withheld": false
+ },
+ {
+  "pfx": "s0068",
+  "id": "CO161",
+  "kind": "road",
+  "lat": 39.6409,
+  "lon": -104.911,
+  "withheld": false
+ },
+ {
+  "pfx": "s0069",
+  "id": "CO165",
+  "kind": "road",
+  "lat": 40.2685,
+  "lon": -104.9797,
+  "withheld": true
+ },
+ {
+  "pfx": "s0070",
+  "id": "CO167",
+  "kind": "road",
+  "lat": 39.9662,
+  "lon": -105.188,
+  "withheld": false
+ },
+ {
+  "pfx": "s0071",
+  "id": "CO168",
+  "kind": "road",
+  "lat": 39.8979,
+  "lon": -105.0787,
+  "withheld": false
+ },
+ {
+  "pfx": "s0072",
+  "id": "CO169",
+  "kind": "road",
+  "lat": 39.7799,
+  "lon": -104.9909,
+  "withheld": true
+ },
+ {
+  "pfx": "s0073",
+  "id": "CO170",
+  "kind": "road",
+  "lat": 39.3119,
+  "lon": -103.8262,
+  "withheld": true
+ },
+ {
+  "pfx": "s0074",
+  "id": "CO173",
+  "kind": "road",
+  "lat": 39.7252,
+  "lon": -105.015,
+  "withheld": true
+ },
+ {
+  "pfx": "s0075",
+  "id": "CO178",
+  "kind": "road",
+  "lat": 39.8467,
+  "lon": -104.9854,
+  "withheld": false
+ },
+ {
+  "pfx": "s0076",
+  "id": "CO184",
+  "kind": "road",
+  "lat": 40.2631,
+  "lon": -103.7862,
+  "withheld": false
+ },
+ {
+  "pfx": "s0077",
+  "id": "CO186",
+  "kind": "road",
+  "lat": 39.6083,
+  "lon": -104.8923,
+  "withheld": false
+ },
+ {
+  "pfx": "s0078",
+  "id": "CO187",
+  "kind": "road",
+  "lat": 39.9376,
+  "lon": -104.9876,
+  "withheld": false
+ },
+ {
+  "pfx": "s0079",
+  "id": "CO192",
+  "kind": "road",
+  "lat": 39.2069,
+  "lon": -104.8612,
+  "withheld": false
+ },
+ {
+  "pfx": "s0080",
+  "id": "CO194",
+  "kind": "road",
+  "lat": 39.7724,
+  "lon": -104.8243,
+  "withheld": false
+ },
+ {
+  "pfx": "s0081",
+  "id": "CO195",
+  "kind": "road",
+  "lat": 39.7736,
+  "lon": -104.8323,
+  "withheld": false
+ },
+ {
+  "pfx": "s0082",
+  "id": "CO196",
+  "kind": "road",
+  "lat": 39.7739,
+  "lon": -104.8478,
+  "withheld": false
+ },
+ {
+  "pfx": "s0083",
+  "id": "CO197",
+  "kind": "road",
+  "lat": 39.7745,
+  "lon": -104.8473,
+  "withheld": false
+ },
+ {
+  "pfx": "s0084",
+  "id": "CO198",
+  "kind": "road",
+  "lat": 39.7654,
+  "lon": -104.7908,
+  "withheld": false
+ },
+ {
+  "pfx": "s0085",
+  "id": "CO199",
+  "kind": "road",
+  "lat": 39.7782,
+  "lon": -104.9006,
+  "withheld": false
+ },
+ {
+  "pfx": "s0086",
+  "id": "CO200",
+  "kind": "road",
+  "lat": 39.778,
+  "lon": -104.8967,
+  "withheld": false
+ },
+ {
+  "pfx": "s0087",
+  "id": "CO201",
+  "kind": "road",
+  "lat": 39.7786,
+  "lon": -104.9038,
+  "withheld": false
+ },
+ {
+  "pfx": "s0088",
+  "id": "CO202",
+  "kind": "road",
+  "lat": 39.7781,
+  "lon": -104.9131,
+  "withheld": false
+ },
+ {
+  "pfx": "s0089",
+  "id": "CO203",
+  "kind": "road",
+  "lat": 39.7782,
+  "lon": -104.9225,
+  "withheld": false
+ },
+ {
+  "pfx": "s0090",
+  "id": "CO204",
+  "kind": "road",
+  "lat": 39.7803,
+  "lon": -104.9314,
+  "withheld": false
+ },
+ {
+  "pfx": "s0091",
+  "id": "CO205",
+  "kind": "road",
+  "lat": 39.78,
+  "lon": -104.9453,
+  "withheld": true
+ },
+ {
+  "pfx": "s0092",
+  "id": "CO206",
+  "kind": "road",
+  "lat": 39.7805,
+  "lon": -104.9413,
+  "withheld": false
+ },
+ {
+  "pfx": "s0093",
+  "id": "CO207",
+  "kind": "road",
+  "lat": 39.7801,
+  "lon": -104.9595,
+  "withheld": true
+ },
+ {
+  "pfx": "s0094",
+  "id": "CO208",
+  "kind": "road",
+  "lat": 39.7798,
+  "lon": -104.9406,
+  "withheld": false
+ },
+ {
+  "pfx": "s0095",
+  "id": "CO209",
+  "kind": "road",
+  "lat": 39.7798,
+  "lon": -104.9668,
+  "withheld": true
+ },
+ {
+  "pfx": "s0096",
+  "id": "CO210",
+  "kind": "road",
+  "lat": 39.7793,
+  "lon": -104.9789,
+  "withheld": true
+ },
+ {
+  "pfx": "s0097",
+  "id": "CO211",
+  "kind": "road",
+  "lat": 39.7771,
+  "lon": -104.8784,
+  "withheld": false
+ },
+ {
+  "pfx": "s0098",
+  "id": "CO212",
+  "kind": "road",
+  "lat": 39.7792,
+  "lon": -104.9911,
+  "withheld": true
+ },
+ {
+  "pfx": "s0099",
+  "id": "CO213",
+  "kind": "road",
+  "lat": 39.7799,
+  "lon": -104.9917,
+  "withheld": true
+ },
+ {
+  "pfx": "s0100",
+  "id": "CO214",
+  "kind": "road",
+  "lat": 39.7813,
+  "lon": -104.9913,
+  "withheld": true
+ },
+ {
+  "pfx": "s0101",
+  "id": "CO215",
+  "kind": "road",
+  "lat": 39.7812,
+  "lon": -104.9929,
+  "withheld": true
+ },
+ {
+  "pfx": "s0102",
+  "id": "CO216",
+  "kind": "road",
+  "lat": 39.7802,
+  "lon": -104.9703,
+  "withheld": true
+ },
+ {
+  "pfx": "s0103",
+  "id": "CO217",
+  "kind": "road",
+  "lat": 39.7822,
+  "lon": -104.9983,
+  "withheld": true
+ },
+ {
+  "pfx": "s0104",
+  "id": "CO218",
+  "kind": "road",
+  "lat": 39.7597,
+  "lon": -104.7725,
+  "withheld": false
+ },
+ {
+  "pfx": "s0105",
+  "id": "CO219",
+  "kind": "road",
+  "lat": 39.7806,
+  "lon": -104.9882,
+  "withheld": true
+ },
+ {
+  "pfx": "s0106",
+  "id": "CO220",
+  "kind": "road",
+  "lat": 39.783,
+  "lon": -105.0061,
+  "withheld": true
+ },
+ {
+  "pfx": "s0107",
+  "id": "CO221",
+  "kind": "road",
+  "lat": 39.7622,
+  "lon": -104.7812,
+  "withheld": false
+ },
+ {
+  "pfx": "s0108",
+  "id": "CO222",
+  "kind": "road",
+  "lat": 40.2911,
+  "lon": -104.2594,
+  "withheld": false
+ },
+ {
+  "pfx": "s0109",
+  "id": "CO223",
+  "kind": "road",
+  "lat": 40.3494,
+  "lon": -104.9815,
+  "withheld": true
+ },
+ {
+  "pfx": "s0110",
+  "id": "CO225",
+  "kind": "road",
+  "lat": 39.776,
+  "lon": -104.8656,
+  "withheld": false
+ },
+ {
+  "pfx": "s0111",
+  "id": "CO230",
+  "kind": "road",
+  "lat": 40.0005,
+  "lon": -104.9814,
+  "withheld": false
+ }
+]
