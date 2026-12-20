@@ -1,0 +1,22 @@
+name: da-build
+on:
+  push:
+    paths: ["tools/buildda.sh", ".github/workflows/da-build.yml"]
+permissions: {contents: read, actions: write}
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: tools}
+      - id: k
+        run: echo "key=wrfda-471-dmpar-${{ hashFiles('tools/buildda.sh') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        id: c
+        with:
+          path: dabin
+          key: ${{ steps.k.outputs.key }}
+      - if: steps.c.outputs.cache-hit != 'true'
+        run: bash tools/buildda.sh "$PWD/dabin"
+      - run: ls -la dabin dabin/run | head -40
