@@ -73,7 +73,7 @@ def da_namelist(nml, d, t, cfg, lsac, radar=False):
     gs = {"wrfvar1": {"print_detail_grad": ".false."}, "wrfvar2": {}, "wrfvar3": {"ob_format": 2},
           "wrfvar4": {"use_synopobs": ".true.", "use_metarobs": ".true.", "use_soundobs": ".true.",
                       "use_airepobs": ".true.", "use_shipsobs": ".false.", "use_pilotobs": ".true.",
-                      "use_profilerobs": ".false.", "use_satemobs": ".false.", "use_geoamvobs": ".false.",
+                      "use_profilerobs": ".false.", "use_satemobs": ".false.", "use_geoamvobs": ".true.",
                       "use_polaramvobs": ".false.", "use_gpspwobs": ".false.",
                       "use_radarobs": ".true." if radar else ".false.", "use_radar_rv": ".false.",
                       "use_radar_rf": ".false.", "use_radar_rhv": ".true." if radar else ".false.",
