@@ -5,6 +5,7 @@ on:
       cases: {type: string, required: true}
       n: {type: number, required: true}
       key: {type: string, required: true}
+      dakey: {type: string, required: false, default: ''}
       src: {type: string, required: false, default: ''}
 jobs:
   run:
@@ -38,13 +39,18 @@ jobs:
           path: wrfbin
           key: ${{ inputs.key }}
           fail-on-cache-miss: true
+      - if: inputs.n == 1 && inputs.dakey != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: dabin
+          key: ${{ inputs.dakey }}
       - if: inputs.n == 1 || steps.st.outcome == 'success'
         name: run
         run: |
           sudo apt-get update -q > /dev/null && sudo apt-get install -y -q libnetcdff7 libgomp1 openmpi-bin > /dev/null
           python -m pip install -q numpy scipy netCDF4
           df -h . | tail -1; nproc; free -g | head -2
-          bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$RUNNER_TEMP/state" "$PWD/next" 300
+          DABIN="$PWD/dabin" bash tools/run.sh "cases/${{ matrix.case }}" "$PWD/wrfbin" "$PWD/work" "$PWD/out" ${{ inputs.n }} "$RUNNER_TEMP/state" "$PWD/next" 300
       - if: always()
         id: nx
         run: echo "n=$(( ${{ inputs.n }} + 1 ))" >> "$GITHUB_OUTPUT"

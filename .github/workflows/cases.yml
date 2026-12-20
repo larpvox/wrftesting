@@ -24,11 +24,14 @@ jobs:
     timeout-minutes: 120
     outputs:
       key: ${{ steps.k.outputs.key }}
+      dakey: ${{ steps.k.outputs.dakey }}
     steps:
       - uses: actions/checkout@v4
         with: {sparse-checkout: tools}
       - id: k
-        run: echo "key=wrf-471-dmpar-${{ hashFiles('tools/lsm.patch', 'tools/lhn.patch', 'tools/build.sh') }}" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "key=wrf-471-dmpar-${{ hashFiles('tools/lsm.patch', 'tools/lhn.patch', 'tools/build.sh') }}" >> "$GITHUB_OUTPUT"
+          echo "dakey=wrfda-471-dmpar-${{ hashFiles('tools/buildda.sh') }}" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v4
         id: c
         with:
@@ -36,6 +39,13 @@ jobs:
           key: ${{ steps.k.outputs.key }}
       - if: steps.c.outputs.cache-hit != 'true'
         run: bash tools/build.sh "$PWD/wrfbin"
+      - uses: actions/cache@v4
+        id: cd
+        with:
+          path: dabin
+          key: ${{ steps.k.outputs.dakey }}
+      - if: steps.cd.outputs.cache-hit != 'true'
+        run: bash tools/buildda.sh "$PWD/dabin"
   l1:
     needs: [list, build]
     if: ${{ !cancelled() && needs.list.outputs.cases != '[]' && fromJSON(needs.list.outputs.from_n) <= 1 }}
@@ -44,6 +54,7 @@ jobs:
       cases: "${{ needs.list.outputs.cases }}"
       n: 1
       key: "${{ needs.build.outputs.key }}"
+      dakey: "${{ needs.build.outputs.dakey }}"
       src: "${{ fromJSON(needs.list.outputs.from_n) == 1 && needs.list.outputs.from_run || '' }}"
   l2:
     needs: [list, build, l1]
@@ -53,6 +64,7 @@ jobs:
       cases: "${{ needs.list.outputs.cases }}"
       n: 2
       key: "${{ needs.build.outputs.key }}"
+      dakey: "${{ needs.build.outputs.dakey }}"
       src: "${{ fromJSON(needs.list.outputs.from_n) == 2 && needs.list.outputs.from_run || '' }}"
   l3:
     needs: [list, build, l2]
@@ -62,6 +74,7 @@ jobs:
       cases: "${{ needs.list.outputs.cases }}"
       n: 3
       key: "${{ needs.build.outputs.key }}"
+      dakey: "${{ needs.build.outputs.dakey }}"
       src: "${{ fromJSON(needs.list.outputs.from_n) == 3 && needs.list.outputs.from_run || '' }}"
   l4:
     needs: [list, build, l3]
@@ -71,6 +84,7 @@ jobs:
       cases: "${{ needs.list.outputs.cases }}"
       n: 4
       key: "${{ needs.build.outputs.key }}"
+      dakey: "${{ needs.build.outputs.dakey }}"
       src: "${{ fromJSON(needs.list.outputs.from_n) == 4 && needs.list.outputs.from_run || '' }}"
   l5:
     needs: [list, build, l4]
@@ -80,6 +94,7 @@ jobs:
       cases: "${{ needs.list.outputs.cases }}"
       n: 5
       key: "${{ needs.build.outputs.key }}"
+      dakey: "${{ needs.build.outputs.dakey }}"
       src: "${{ fromJSON(needs.list.outputs.from_n) == 5 && needs.list.outputs.from_run || '' }}"
   l6:
     needs: [list, build, l5]
@@ -89,4 +104,5 @@ jobs:
       cases: "${{ needs.list.outputs.cases }}"
       n: 6
       key: "${{ needs.build.outputs.key }}"
+      dakey: "${{ needs.build.outputs.dakey }}"
       src: "${{ fromJSON(needs.list.outputs.from_n) == 6 && needs.list.outputs.from_run || '' }}"

@@ -20,7 +20,7 @@ for f in "$C"/*; do
     *.gz) gunzip -c "$f" > "$W/$(basename "${f%.gz}")" ;;
     *.gz.aa) cat "${f%.aa}".?? | gunzip -c > "$W/$(basename "${f%.gz.aa}")" ;;
     *.gz.??) ;;
-    *) cp "$f" "$W/" ;;
+    *) cp -r "$f" "$W/" ;;
   esac
 done
 cp "$B/wrf.exe" "$W/"
@@ -32,6 +32,16 @@ if [ -n "$VAR" ]; then eval "$(python "$T/leg.py" variant "$W" "$T/variants.json
 RX=${RSURF_EXP:-3.5}
 sed -i "s/^\(  RSURF_EXP = \)5.0 /\1$RX /" "$W/MPTABLE.TBL"
 grep -q "^  RSURF_EXP = $RX " "$W/MPTABLE.TBL" || { echo "table not set"; exit 1; }
+# A case with da/da.json: its warm-up cycled by WRFDA's 3D-Var on leg 1 (tools/cycle.py: an analysis every hour, an
+# hour of wrf.exe between), the forecast then from the last analysis; DABIN: WRFDA's build (tools/buildda.sh).
+if [ -f "$W/da/da.json" ] && [ "$LEG" -eq 1 ]; then
+  [ -x "${DABIN:-}/da_wrfvar.exe" ] || { echo "no WRFDA in DABIN"; exit 1; }
+  tc=$(date +%s)
+  WAVE="$WAVE" python "$T/cycle.py" run "$W" "$DABIN" "$(nproc)" || { tail -60 "$W/da/cycle.log"; cp "$W/da/cycle.log" "$O/" 2>/dev/null; exit 1; }
+  cp "$W/da/cycle.json" "$W/da/cycle.log" "$O/" 2>/dev/null
+  LIMIT=$(( LIMIT - ($(date +%s) - tc) / 60 ))
+  echo "cycled in $(( ($(date +%s) - tc) / 60 )) min; $LIMIT min left"
+fi
 # A case with sky_d0N.npz and sky.py (the clouds at the start of its forecast, after its warm-up): run to that time
 # first, the sky put into the restart there (sky.py apply), then on from it.
 SKY=""; [ -f "$W/sky.py" ] && SKY=$(cd "$W" && python sky.py when "$W")
