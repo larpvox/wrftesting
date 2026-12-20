@@ -56,7 +56,7 @@ def da_namelist(nml, d, t, cfg, lsac, radar=False):
     within the window, CV3's background error, the blend's constraint."""
     win = cfg.get("window_min", 30)
     stamp = lambda x: f"'{x.strftime(FMT)}.0000'"
-    ls = cfg["len_scaling"].get(str(d), 1.0)
+    sc = ", ".join(str(x) for x in cfg.get("be_scaling", {}).get(str(d), (0.25, 1.0, 1.5)))
     tc = {f"start_{k}": getattr(t, k) for k in KEYS} | {f"end_{k}": getattr(t, k) for k in KEYS}
     dom = {"e_we": col(nml, "domains", "e_we", d), "e_sn": col(nml, "domains", "e_sn", d),
            "e_vert": col(nml, "domains", "e_vert", d), "dx": col(nml, "domains", "dx", d),
@@ -79,9 +79,9 @@ def da_namelist(nml, d, t, cfg, lsac, radar=False):
                       "use_radar_rf": ".false.", "use_radar_rhv": ".true." if radar else ".false.",
                       "use_radar_rqv": ".true." if radar else ".false."},
           "wrfvar5": {"check_max_iv": ".true."},
-          "wrfvar6": {"max_ext_its": 2, "ntmax": 100, "eps": 0.01},
-          "wrfvar7": {"cv_options": 3, "cloud_cv_options": 3 if radar else 0, "len_scaling1": ls, "len_scaling2": ls, "len_scaling3": ls,
-                      "len_scaling4": ls, "len_scaling5": ls},
+          "wrfvar6": {"max_ext_its": 1, "ntmax": 100, "eps": 0.01},
+          "wrfvar7": {"cv_options": 3, "cloud_cv_options": 0, "as1": sc, "as2": sc, "as3": sc, "as4": sc,
+                      "as5": sc},
           "wrfvar8": {}, "wrfvar9": {}, "wrfvar10": {}, "wrfvar11": {},
           "wrfvar12": ({"use_lsac": ".true.", "lsac_nh_step": lc["nh_step"], "lsac_nv_step": lc["nv_step"],
                         "lsac_nv_start": 1, "lsac_u_error": lc["errors"]["u"], "lsac_v_error": lc["errors"]["v"],
@@ -105,8 +105,10 @@ def run(cmd, cwd, log):
         return subprocess.run(cmd, cwd=cwd, stdout=f, stderr=subprocess.STDOUT).returncode
 
 
-def analyse(w, dabin, d, t, fg, cfg, np_, log):
-    """Domain d's analysis at t from the first guess fg: da/run_d0N/wrfvar_output, or None."""
+def analyse(w, dabin, d, t, fg, cfg, np_, log, lsac_ok=True):
+    """Domain d's analysis at t from the first guess fg: da/run_d0N/wrfvar_output, or None. lsac_ok: the blend's
+    constraint weighed (not at the first hour, whose first guess is the blend itself: it would only count it twice,
+    and held the analysis to it: the aircraft's wind 4.1 m/s off before, 4.0 after; 3.0 without it)."""
     dd = os.path.join(w, "da", f"run_d0{d}")
     shutil.rmtree(dd, ignore_errors=True)
     os.makedirs(dd)
@@ -125,7 +127,7 @@ def analyse(w, dabin, d, t, fg, cfg, np_, log):
         with gzip.open(rad, "rb") as src, open(os.path.join(dd, "ob.radar"), "wb") as dst:
             dst.write(src.read())
     fgl = os.path.join(w, "da", f"fg_l_{t:%Y%m%d%H}.nc")
-    lsac = cfg["lsac"]["on"] and os.path.exists(fgl)
+    lsac = lsac_ok and cfg["lsac"]["on"] and os.path.exists(fgl)
     if lsac:
         os.symlink(fgl, os.path.join(dd, "fg_l"))
     nml = groups(open(os.path.join(w, "namelist.input")).read())
@@ -138,15 +140,16 @@ def analyse(w, dabin, d, t, fg, cfg, np_, log):
     st = os.path.join(dd, "statistics")
     if os.path.exists(st):
         did["statistics"] = open(st).read()[-3000:]
-    for p in glob.glob(os.path.join(dd, "rsl.out.0000")):
-        text = open(p, errors="ignore").read()
-        m = re.findall(r"Final cost function J\s*=\s*([\d.Ee+-]+)", text)
-        m0 = re.findall(r"Original gradient is\s*([\d.Ee+-]+)", text)
-        did["J"] = m[-1] if m else None
-        did["gradient0"] = m0[0] if m0 else None
-        n = re.findall(r"(\w+)\s+obs\s+in\s+domain\s*[:=]?\s*(\d+)", text)
-        if n:
-            did["counts"] = n[:20]
+    text = open(os.path.join(dd, "rsl.out.0000"), errors="ignore").read() \
+        if os.path.exists(os.path.join(dd, "rsl.out.0000")) else ""
+    num = lambda pat: [float(x.replace("D", "E")) for x in re.findall(pat, text)]
+    j0 = num(r"Starting cost function:\s*([-\d.DEe+]+|NaN)")
+    j1 = num(r"Final cost function J\s*=\s*([-\d.DEe+]+|NaN)")
+    did["J0"], did["J"] = (j0[0] if j0 else None), (j1[-1] if j1 else None)
+    did["obs"] = {k: int(n) for k, n in re.findall(r"^\s+(\w+)\s+(\d+) global", text, re.M)}
+    # (A cost that isn't a number leaves an analysis of NaNs: none, then.)
+    if did["J"] is None or did["J"] != did["J"]:
+        return None, did
     return out, did
 
 
@@ -290,13 +293,13 @@ def main(argv):
             print(f"cycle: d01's edges have no record at {t:%Y-%m-%d %H:%M} (an hour apart needed)")
             return 1
         for d in range(1, n + 1):
-            out, did = analyse(w, dabin, d, t, fgs[d - 1], cfg, np_, log)
+            out, did = analyse(w, dabin, d, t, fgs[d - 1], cfg, np_, log, lsac_ok=k > 0)
             if out is None:
                 print(f"cycle: d0{d} at {t:%Y-%m-%d %H:%M}: no analysis (da/cycle.log)")
                 return 1
             shutil.copy(out, os.path.join(w, f"wrfinput_d0{d}"))
             rec["domains"][d] = did
-            print(f"cycle: d0{d} at {t:%Y-%m-%d %H:%M}: J {did.get('J')}")
+            print(f"cycle: d0{d} at {t:%Y-%m-%d %H:%M}: J {did.get('J0')} -> {did.get('J')}, {did.get('obs')}")
         if not update_bc(w, dabin, os.path.join(w, "wrfinput_d01"), log):
             print(f"cycle: d01's edges at {t:%Y-%m-%d %H:%M} not updated (da/cycle.log)")
             return 1
