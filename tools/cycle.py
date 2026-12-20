@@ -51,7 +51,7 @@ def write_nml(path, gs):
             f.write("/\n")
 
 
-def da_namelist(nml, d, t, cfg, lsac):
+def da_namelist(nml, d, t, cfg, lsac, radar=False):
     """WRFDA's namelist for domain d's analysis at t: its grid and physics from the model's namelist, the reports
     within the window, CV3's background error, the blend's constraint."""
     win = cfg.get("window_min", 30)
@@ -74,10 +74,13 @@ def da_namelist(nml, d, t, cfg, lsac):
           "wrfvar4": {"use_synopobs": ".true.", "use_metarobs": ".true.", "use_soundobs": ".true.",
                       "use_airepobs": ".true.", "use_shipsobs": ".false.", "use_pilotobs": ".true.",
                       "use_profilerobs": ".false.", "use_satemobs": ".false.", "use_geoamvobs": ".false.",
-                      "use_polaramvobs": ".false.", "use_gpspwobs": ".false.", "use_radarobs": ".false."},
+                      "use_polaramvobs": ".false.", "use_gpspwobs": ".false.",
+                      "use_radarobs": ".true." if radar else ".false.", "use_radar_rv": ".false.",
+                      "use_radar_rf": ".false.", "use_radar_rhv": ".true." if radar else ".false.",
+                      "use_radar_rqv": ".true." if radar else ".false."},
           "wrfvar5": {"check_max_iv": ".true."},
           "wrfvar6": {"max_ext_its": 2, "ntmax": 100, "eps": 0.01},
-          "wrfvar7": {"cv_options": 3, "len_scaling1": ls, "len_scaling2": ls, "len_scaling3": ls,
+          "wrfvar7": {"cv_options": 3, "cloud_cv_options": 3 if radar else 0, "len_scaling1": ls, "len_scaling2": ls, "len_scaling3": ls,
                       "len_scaling4": ls, "len_scaling5": ls},
           "wrfvar8": {}, "wrfvar9": {}, "wrfvar10": {}, "wrfvar11": {},
           "wrfvar12": ({"use_lsac": ".true.", "lsac_nh_step": lc["nh_step"], "lsac_nv_step": lc["nv_step"],
@@ -90,7 +93,8 @@ def da_namelist(nml, d, t, cfg, lsac):
           "wrfvar22": {"time_window_max": stamp(t + timedelta(minutes=win))},
           "time_control": tc, "fdda": {}, "domains": dom, "dfi_control": {}, "tc": {}, "physics": phy,
           "scm": {}, "dynamics": dyn, "bdy_control": {}, "grib2": {}, "fire": {}, "namelist_quilt": {},
-          "perturbation": {}, "radar_da": {}}
+          "perturbation": {}, "radar_da": ({"radar_non_precip_opt": 1, "radar_non_precip_rf": -999.99}
+                                           if radar else {})}
     return gs
 
 
@@ -114,12 +118,18 @@ def analyse(w, dabin, d, t, fg, cfg, np_, log):
     ob = os.path.join(w, "da", f"ob_{t:%Y%m%d%H}.ascii")
     if os.path.exists(ob):
         os.symlink(ob, os.path.join(dd, "ob.ascii"))
+    rad = os.path.join(w, "da", f"radar_{t:%Y%m%d%H}.txt.gz")
+    radar = os.path.exists(rad) and os.environ.get("CYCLE_RADAR", "1") != "0"
+    if radar:
+        import gzip
+        with gzip.open(rad, "rb") as src, open(os.path.join(dd, "ob.radar"), "wb") as dst:
+            dst.write(src.read())
     fgl = os.path.join(w, "da", f"fg_l_{t:%Y%m%d%H}.nc")
     lsac = cfg["lsac"]["on"] and os.path.exists(fgl)
     if lsac:
         os.symlink(fgl, os.path.join(dd, "fg_l"))
     nml = groups(open(os.path.join(w, "namelist.input")).read())
-    write_nml(os.path.join(dd, "namelist.input"), da_namelist(nml, d, t, cfg, lsac))
+    write_nml(os.path.join(dd, "namelist.input"), da_namelist(nml, d, t, cfg, lsac, radar))
     e = run(["mpirun", "--oversubscribe", "-np", str(np_), os.path.join(dabin, "da_wrfvar.exe")], dd, log)
     out = os.path.join(dd, "wrfvar_output")
     if e != 0 or not os.path.exists(out):
@@ -138,6 +148,30 @@ def analyse(w, dabin, d, t, fg, cfg, np_, log):
         if n:
             did["counts"] = n[:20]
     return out, did
+
+
+def trim_bdy(src, dst, t):
+    """d01's edges from t on: src's records from the one at t (da_update_bc brings a file's first record to the
+    analysis, and the cycle's run starts at t). False when src has no record at t."""
+    import netCDF4
+    with netCDF4.Dataset(src) as f:
+        times = ["".join(x.decode() if isinstance(x, bytes) else x for x in row).strip()
+                 for row in f.variables["Times"][:].astype(str)]
+        if t.strftime(FMT) not in times:
+            return False
+        k = times.index(t.strftime(FMT))
+        with netCDF4.Dataset(dst, "w", format=f.data_model) as g:
+            g.setncatts({a: f.getncattr(a) for a in f.ncattrs()})
+            for a in ("START_DATE", "SIMULATION_START_DATE"):
+                if a in f.ncattrs():
+                    g.setncattr(a, t.strftime(FMT))
+            for name, dim in f.dimensions.items():
+                g.createDimension(name, None if dim.isunlimited() else len(dim))
+            for name, v in f.variables.items():
+                o = g.createVariable(name, v.dtype, v.dimensions)
+                o.setncatts({a: v.getncattr(a) for a in v.ncattrs()})
+                o[:] = v[k:] if v.dimensions and v.dimensions[0] == "Time" else v[:]
+    return True
 
 
 def update_bc(w, dabin, analysis, log):
@@ -249,8 +283,12 @@ def main(argv):
     log = os.path.join(w, "da", "cycle.log")
     record = []
     fgs = [os.path.join(w, f"wrfinput_d0{d}") for d in range(1, n + 1)]
+    shutil.copy(os.path.join(w, "wrfbdy_d01"), os.path.join(w, "da", "wrfbdy_d01.full"))
     for k, t in enumerate(hours):
         rec = {"t": t.strftime(FMT), "domains": {}}
+        if not trim_bdy(os.path.join(w, "da", "wrfbdy_d01.full"), os.path.join(w, "wrfbdy_d01"), t):
+            print(f"cycle: d01's edges have no record at {t:%Y-%m-%d %H:%M} (an hour apart needed)")
+            return 1
         for d in range(1, n + 1):
             out, did = analyse(w, dabin, d, t, fgs[d - 1], cfg, np_, log)
             if out is None:
