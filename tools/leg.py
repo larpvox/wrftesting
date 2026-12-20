@@ -145,10 +145,11 @@ def ts_merge(w, until_h=None):
                     h = float(q[1])
                 except (IndexError, ValueError):
                     continue
-                # (A leg whose clock starts again at its restart: its hours moved on by the restart's.)
+                # (A leg whose clock starts behind the series': at its restart, or at a cycled run's forecast start
+                # (the cycle's hours ahead of it): its hours moved on to follow, to the nearest 5 minutes.)
                 if p.endswith(os.path.join("", name)) and "prev" not in p and restart_h and not rows[-1:] == [] \
                         and shift == 0.0 and h < restart_h - 1e-3 and h < rows[-1][0] - 0.5:
-                    shift = restart_h
+                    shift = round((restart_h - h) * 12.0) / 12.0
                 h += shift
                 if shift:
                     line = f"{q[0]:>2s} {h:13.6f}" + line[len(line.split(q[1], 1)[0]) + len(q[1]):]
