@@ -1,5 +1,6 @@
 import glob
 import json
+import math
 import os
 import re
 import shutil
@@ -78,11 +79,9 @@ def prep(w, state, every_min):
         text = set_key(text, "run_days", "0,")
         text = set_key(text, "run_hours", "0,")
         text = set_key(text, "run_minutes", "0,")
-        # Nudging over by the restart: off, or a restart looks for an analysis its file doesn't have.
-        end = re.search(r"^\s*gfdda_end_h\s*=\s*([\d,\s]+)", text, re.M)
         rh = json.load(open(info)).get("restart_h")
-        if end and rh is not None and rh >= max(int(x) for x in end.group(1).replace(",", " ").split()):
-            text = set_key(text, "grid_fdda", ", ".join(["0"] * n) + ",")
+        if rh is not None:
+            text = gfdda_from(text, rh, n)
         past = rh is not None and lhn_past(text, rh)
         if rh is not None:
             text = lhn_on(text, rh, n)
@@ -201,6 +200,20 @@ def until(w, t):
     print(f"leg: to {t:%Y-%m-%d %H:%M} first")
 
 
+def gfdda_from(text, rh, n):
+    """The grid nudging from a restart rh hours into the run. Its analyses' stream ends gfdda_end_h after the restart
+    (WRF's alarms run from the restart's start), so the hours left are written, whole ones only; with under an hour
+    left it is off, or the restart looks for analyses past the file's last."""
+    end = re.search(r"^\s*gfdda_end_h\s*=\s*([\d,\s]+)", text, re.M)
+    if not end:
+        return text
+    hs = [int(x) for x in end.group(1).replace(",", " ").split()]
+    left = [max(0, int(math.floor(h - rh + 1e-6))) for h in hs]
+    if max(left) < 1:
+        return set_key(text, "grid_fdda", ", ".join(["0"] * n) + ",")
+    return set_key(text, "gfdda_end_h", ", ".join(str(x) for x in left) + ",")
+
+
 def resume(w, t, run0):
     """The run in w on from its restart at t with its whole namelist (until's), as a leg after it would: the series
     so far kept in prev/, the nudging off where it has ended by t."""
@@ -218,9 +231,7 @@ def resume(w, t, run0):
     text = set_key(text, "restart", ".true.,")
     for k in ("run_days", "run_hours", "run_minutes", "run_seconds"):
         text = set_key(text, k, "0,")
-    end = re.search(r"^\s*gfdda_end_h\s*=\s*([\d,\s]+)", text, re.M)
-    if end and rh >= max(int(x) for x in end.group(1).replace(",", " ").split()):
-        text = set_key(text, "grid_fdda", ", ".join(["0"] * n) + ",")
+    text = gfdda_from(text, rh, n)
     end = re.search(r"^\s*fdda_end\s*=\s*([\d.,\s]+)", text, re.M)
     if end and re.search(r"^\s*obs_nudge_opt", text, re.M) and \
             rh * 60 >= max(float(x) for x in end.group(1).replace(",", " ").split()):
