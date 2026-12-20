@@ -241,6 +241,16 @@ def variant(w, table, name):
     text = open(nml).read()
     for k, val in v.get("namelist", {}).items():
         text = set_key(text, k, val)
+    # Keys of a namelist group the case's namelist may not have (noah_mp's): set where they are, else added to the
+    # group, the group added at the end where it isn't there.
+    for grp, keys in v.get("groups", {}).items():
+        for k, val in keys.items():
+            if re.search(rf"^\s*{k}\s*=", text, re.M):
+                text = set_key(text, k, val)
+                continue
+            if not re.search(rf"^\s*&{grp}\s*$", text, re.M):
+                text = text.rstrip("\n") + f"\n&{grp}\n/\n"
+            text = re.sub(rf"(^\s*&{grp}\s*\n)", rf"\1 {k} = {val}\n", text, count=1, flags=re.M)
     open(nml, "w").write(text)
     for k, val in v.get("env", {}).items():
         print(f"export {k}={val}")

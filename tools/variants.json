@@ -36,5 +36,16 @@
    "CGH_K": "1.0",
    "RSURF_EXP": "5.0"
   }
+ },
+ "stockjarvis": {
+  "env": {
+   "CGH_K": "1.0",
+   "RSURF_EXP": "5.0"
+  },
+  "groups": {
+   "noah_mp": {
+    "opt_crs": "2,"
+   }
+  }
  }
 }
