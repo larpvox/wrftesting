@@ -20,3 +20,8 @@ jobs:
       - if: steps.c.outputs.cache-hit != 'true'
         run: bash tools/buildda.sh "$PWD/dabin"
       - run: ls -la dabin dabin/run | head -40
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dabin
+          path: dabin
+          retention-days: 7
