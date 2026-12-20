@@ -47,5 +47,15 @@
     "opt_crs": "2,"
    }
   }
+ },
+ "nolhnstock": {
+  "env": {
+   "CGH_K": "1.0",
+   "RSURF_EXP": "5.0"
+  },
+  "namelist": {
+   "lhn_opt": "0, 0,",
+   "auxinput19_interval_m": "0, 0,"
+  }
  }
 }
