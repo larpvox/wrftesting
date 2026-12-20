@@ -25,43 +25,50 @@
    "SYNOP": 113,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 1675
+   "AIREP": 1675,
+   "SATOB": 46
   },
   "2026-06-22 01": {
    "SYNOP": 112,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 1513
+   "AIREP": 1513,
+   "SATOB": 38
   },
   "2026-06-22 02": {
    "SYNOP": 111,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 1972
+   "AIREP": 1972,
+   "SATOB": 30
   },
   "2026-06-22 03": {
    "SYNOP": 111,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 1164
+   "AIREP": 1164,
+   "SATOB": 18
   },
   "2026-06-22 04": {
    "SYNOP": 113,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 931
+   "AIREP": 931,
+   "SATOB": 30
   },
   "2026-06-22 05": {
    "SYNOP": 112,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 1474
+   "AIREP": 1474,
+   "SATOB": 27
   },
   "2026-06-22 06": {
    "SYNOP": 113,
    "METAR": 50,
    "TEMP": 0,
-   "AIREP": 271
+   "AIREP": 271,
+   "SATOB": 21
   }
  },
  "radar": {
