@@ -23,12 +23,13 @@ for f in "$C"/*; do
     *) cp "$f" "$W/" ;;
   esac
 done
-sed -i 's/^\(  RSURF_EXP = \)5.0 /\13.5 /' "$W/MPTABLE.TBL"
-grep -q "^  RSURF_EXP = 3.5 " "$W/MPTABLE.TBL" || { echo "table not set"; exit 1; }
 cp "$B/wrf.exe" "$W/"
 RUN0=$(python "$T/leg.py" start "$C")
 python "$T/leg.py" prep "$W" "$STATE" 30 || exit 1
-if [ -n "$VAR" ]; then eval "$(python "$T/leg.py" variant "$W" "$T/variants.json" "$VAR")" || exit 1; echo "variant $VAR: CGH_K=${CGH_K:-0.22}"; fi
+if [ -n "$VAR" ]; then eval "$(python "$T/leg.py" variant "$W" "$T/variants.json" "$VAR")" || exit 1; echo "variant $VAR: CGH_K=${CGH_K:-0.22} RSURF_EXP=${RSURF_EXP:-3.5}"; fi
+RX=${RSURF_EXP:-3.5}
+sed -i "s/^\(  RSURF_EXP = \)5.0 /\1$RX /" "$W/MPTABLE.TBL"
+grep -q "^  RSURF_EXP = $RX " "$W/MPTABLE.TBL" || { echo "table not set"; exit 1; }
 # A case with sky_d0N.npz and sky.py (the clouds at the start of its forecast, after its warm-up): run to that time
 # first, the sky put into the restart there (sky.py apply), then on from it.
 SKY=""; [ -f "$W/sky.py" ] && SKY=$(cd "$W" && python sky.py when "$W")
