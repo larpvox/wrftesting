@@ -26,6 +26,8 @@ done
 cp "$B/wrf.exe" "$W/"
 RUN0=$(python "$T/leg.py" start "$C")
 python "$T/leg.py" prep "$W" "$STATE" 30 || exit 1
+# A case's file land: its ground's settings (CGH_K, RSURF_EXP) by season; a variant's own override them.
+if [ -f "$C/land" ]; then set -a; . "$C/land"; set +a; echo "land: CGH_K=${CGH_K:-0.22} RSURF_EXP=${RSURF_EXP:-3.5}"; fi
 if [ -n "$VAR" ]; then eval "$(python "$T/leg.py" variant "$W" "$T/variants.json" "$VAR")" || exit 1; echo "variant $VAR: CGH_K=${CGH_K:-0.22} RSURF_EXP=${RSURF_EXP:-3.5}"; fi
 RX=${RSURF_EXP:-3.5}
 sed -i "s/^\(  RSURF_EXP = \)5.0 /\1$RX /" "$W/MPTABLE.TBL"
