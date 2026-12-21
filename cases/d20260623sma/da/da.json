@@ -1,0 +1,171 @@
+{
+ "hours": [
+  "2026-06-23_03:00:00",
+  "2026-06-23_04:00:00",
+  "2026-06-23_05:00:00",
+  "2026-06-23_06:00:00",
+  "2026-06-23_07:00:00",
+  "2026-06-23_08:00:00",
+  "2026-06-23_09:00:00"
+ ],
+ "window_min": 30,
+ "lsac": {
+  "on": true,
+  "nh_step": 4,
+  "nv_step": 2,
+  "errors": {
+   "u": 2.5,
+   "v": 2.5,
+   "t": 2.0,
+   "q": 0.002
+  }
+ },
+ "be_scaling": {
+  "1": [
+   0.25,
+   0.5,
+   1.5
+  ],
+  "2": [
+   0.25,
+   0.5,
+   1.5
+  ]
+ },
+ "reports": {
+  "2026-06-23 03": {
+   "SYNOP": 176,
+   "METAR": 54,
+   "TEMP": 2,
+   "AIREP": 13
+  },
+  "2026-06-23 04": {
+   "SYNOP": 176,
+   "METAR": 53,
+   "TEMP": 1,
+   "AIREP": 18
+  },
+  "2026-06-23 05": {
+   "SYNOP": 176,
+   "METAR": 54,
+   "TEMP": 1,
+   "AIREP": 40
+  },
+  "2026-06-23 06": {
+   "SYNOP": 176,
+   "METAR": 59,
+   "TEMP": 0,
+   "AIREP": 28
+  },
+  "2026-06-23 07": {
+   "SYNOP": 176,
+   "METAR": 60,
+   "TEMP": 0,
+   "AIREP": 42
+  },
+  "2026-06-23 08": {
+   "SYNOP": 176,
+   "METAR": 60,
+   "TEMP": 0,
+   "AIREP": 23
+  },
+  "2026-06-23 09": {
+   "SYNOP": 175,
+   "METAR": 55,
+   "TEMP": 1,
+   "AIREP": 16
+  }
+ },
+ "radar": {},
+ "withheld_10min": [
+  "DWD00142",
+  "DWD00232",
+  "DWD00257",
+  "DWD00259",
+  "DWD00330",
+  "DWD00377",
+  "DWD00460",
+  "DWD01161",
+  "DWD02074",
+  "DWD02638",
+  "DWD02812",
+  "DWD03244",
+  "DWD03257",
+  "DWD03278",
+  "DWD03362",
+  "DWD03402",
+  "DWD03621",
+  "DWD03667",
+  "DWD03668",
+  "DWD03730",
+  "DWD03925",
+  "DWD03927",
+  "DWD03939",
+  "DWD03975",
+  "DWD04169",
+  "DWD04175",
+  "DWD04349",
+  "DWD04928",
+  "DWD04931",
+  "DWD05906",
+  "DWD06158",
+  "DWD07325",
+  "DWD07331",
+  "DWD07369",
+  "DWD07403",
+  "DWD15555",
+  "DWD20098",
+  "SMNAEG",
+  "SMNAND",
+  "SMNARH",
+  "SMNARO",
+  "SMNBIA",
+  "SMNBIN",
+  "SMNBLA",
+  "SMNCHM",
+  "SMNCMA",
+  "SMNCRM",
+  "SMNDAV",
+  "SMNDEM",
+  "SMNDIA",
+  "SMNDIS",
+  "SMNEGO",
+  "SMNEVO",
+  "SMNFRU",
+  "SMNGES",
+  "SMNGIH",
+  "SMNGOE",
+  "SMNGOS",
+  "SMNGRA",
+  "SMNGRE",
+  "SMNGRO",
+  "SMNKLO",
+  "SMNLAC",
+  "SMNLAG",
+  "SMNLAT",
+  "SMNMAG",
+  "SMNMAH",
+  "SMNMAR",
+  "SMNMAS",
+  "SMNMLS",
+  "SMNOBR",
+  "SMNPFA",
+  "SMNPIO",
+  "SMNPMA",
+  "SMNPRE",
+  "SMNQUI",
+  "SMNROB",
+  "SMNSAE",
+  "SMNSBO",
+  "SMNSCU",
+  "SMNSPF",
+  "SMNSRS",
+  "SMNSTC",
+  "SMNSTG",
+  "SMNTAE",
+  "SMNTIT",
+  "SMNVEV",
+  "SMNVIO",
+  "SMNWYN"
+ ]
+}
