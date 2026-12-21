@@ -1,12 +1,12 @@
 {
  "hours": [
-  "2026-06-22_00:00:00",
-  "2026-06-22_01:00:00",
-  "2026-06-22_02:00:00",
   "2026-06-22_03:00:00",
   "2026-06-22_04:00:00",
   "2026-06-22_05:00:00",
-  "2026-06-22_06:00:00"
+  "2026-06-22_06:00:00",
+  "2026-06-22_07:00:00",
+  "2026-06-22_08:00:00",
+  "2026-06-22_09:00:00"
  ],
  "window_min": 30,
  "lsac": {
@@ -20,89 +20,6 @@
    "q": 0.002
   }
  },
- "reports": {
-  "2026-06-22 00": {
-   "SYNOP": 113,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 1675,
-   "SATOB": 46
-  },
-  "2026-06-22 01": {
-   "SYNOP": 112,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 1513,
-   "SATOB": 38
-  },
-  "2026-06-22 02": {
-   "SYNOP": 111,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 1972,
-   "SATOB": 30
-  },
-  "2026-06-22 03": {
-   "SYNOP": 111,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 1164,
-   "SATOB": 18
-  },
-  "2026-06-22 04": {
-   "SYNOP": 113,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 931,
-   "SATOB": 30
-  },
-  "2026-06-22 05": {
-   "SYNOP": 112,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 1474,
-   "SATOB": 27
-  },
-  "2026-06-22 06": {
-   "SYNOP": 113,
-   "METAR": 50,
-   "TEMP": 0,
-   "AIREP": 271,
-   "SATOB": 21
-  }
- },
- "radar": {
-  "2026-06-22 01": {
-   "echo": 22556,
-   "clear": 21162,
-   "columns": 2873
-  },
-  "2026-06-22 02": {
-   "echo": 20023,
-   "clear": 20876,
-   "columns": 2624
-  },
-  "2026-06-22 03": {
-   "echo": 16883,
-   "clear": 19692,
-   "columns": 2409
-  },
-  "2026-06-22 04": {
-   "echo": 17716,
-   "clear": 20453,
-   "columns": 2516
-  },
-  "2026-06-22 05": {
-   "echo": 9540,
-   "clear": 18290,
-   "columns": 1961
-  },
-  "2026-06-22 06": {
-   "echo": 3302,
-   "clear": 15723,
-   "columns": 1464
-  }
- },
  "be_scaling": {
   "1": [
    0.25,
@@ -114,5 +31,164 @@
    0.5,
    1.5
   ]
- }
+ },
+ "reports": {
+  "2026-06-22 03": {
+   "SYNOP": 204,
+   "METAR": 51,
+   "TEMP": 2,
+   "AIREP": 16,
+   "SATOB": 0
+  },
+  "2026-06-22 04": {
+   "SYNOP": 204,
+   "METAR": 51,
+   "TEMP": 2,
+   "AIREP": 26,
+   "SATOB": 0
+  },
+  "2026-06-22 05": {
+   "SYNOP": 204,
+   "METAR": 54,
+   "TEMP": 2,
+   "AIREP": 21,
+   "SATOB": 0
+  },
+  "2026-06-22 06": {
+   "SYNOP": 204,
+   "METAR": 59,
+   "TEMP": 1,
+   "AIREP": 13,
+   "SATOB": 0
+  },
+  "2026-06-22 07": {
+   "SYNOP": 204,
+   "METAR": 58,
+   "TEMP": 0,
+   "AIREP": 48,
+   "SATOB": 0
+  },
+  "2026-06-22 08": {
+   "SYNOP": 204,
+   "METAR": 60,
+   "TEMP": 0,
+   "AIREP": 26,
+   "SATOB": 0
+  },
+  "2026-06-22 09": {
+   "SYNOP": 204,
+   "METAR": 55,
+   "TEMP": 1,
+   "AIREP": 18,
+   "SATOB": 0
+  }
+ },
+ "radar": {},
+ "withheld_10min": [
+  "DWD00142",
+  "DWD00232",
+  "DWD00257",
+  "DWD00259",
+  "DWD00330",
+  "DWD00377",
+  "DWD00460",
+  "DWD01161",
+  "DWD02074",
+  "DWD02638",
+  "DWD02812",
+  "DWD03244",
+  "DWD03257",
+  "DWD03278",
+  "DWD03362",
+  "DWD03402",
+  "DWD03621",
+  "DWD03667",
+  "DWD03668",
+  "DWD03730",
+  "DWD03925",
+  "DWD03927",
+  "DWD03939",
+  "DWD03975",
+  "DWD04169",
+  "DWD04175",
+  "DWD04349",
+  "DWD04928",
+  "DWD04931",
+  "DWD05906",
+  "DWD06158",
+  "DWD07325",
+  "DWD07331",
+  "DWD07369",
+  "DWD07403",
+  "DWD15555",
+  "DWD20098",
+  "GSA11114",
+  "GSA11146",
+  "GSA11203",
+  "GSA11305",
+  "GSA11410",
+  "GSA11804",
+  "GSA14305",
+  "GSA14308",
+  "GSA14513",
+  "GSA14622",
+  "GSA14701",
+  "GSA14825",
+  "GSA14833",
+  "GSA16906",
+  "GSA17002",
+  "GSA17102",
+  "SMNAEG",
+  "SMNAND",
+  "SMNARH",
+  "SMNARO",
+  "SMNBIA",
+  "SMNBIN",
+  "SMNBLA",
+  "SMNCHM",
+  "SMNCMA",
+  "SMNCRM",
+  "SMNDAV",
+  "SMNDEM",
+  "SMNDIA",
+  "SMNDIS",
+  "SMNEGO",
+  "SMNEVO",
+  "SMNFRU",
+  "SMNGES",
+  "SMNGIH",
+  "SMNGOE",
+  "SMNGOS",
+  "SMNGRA",
+  "SMNGRE",
+  "SMNGRO",
+  "SMNKLO",
+  "SMNLAC",
+  "SMNLAG",
+  "SMNLAT",
+  "SMNMAG",
+  "SMNMAH",
+  "SMNMAR",
+  "SMNMAS",
+  "SMNMLS",
+  "SMNOBR",
+  "SMNPFA",
+  "SMNPIO",
+  "SMNPMA",
+  "SMNPRE",
+  "SMNQUI",
+  "SMNROB",
+  "SMNSAE",
+  "SMNSBO",
+  "SMNSCU",
+  "SMNSPF",
+  "SMNSRS",
+  "SMNSTC",
+  "SMNSTG",
+  "SMNTAE",
+  "SMNTIT",
+  "SMNVEV",
+  "SMNVIO",
+  "SMNWYN"
+ ]
 }
