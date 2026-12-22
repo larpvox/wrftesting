@@ -38,9 +38,9 @@ LOW_WIND_M = (250.0, 500.0)
 WAVE_M = (3000.0, 4000.0, 5000.0)
 TAU_MAX = 327.0
 ECHO = ('u1', 0.5, -32.5)
-PACK = {'echo_comp': ECHO, 'echo_1km': ECHO, 'echo_m10': ECHO, 'etop18': ('u2', 1.0, 0.0), 'etop30': ('u2', 1.0, 0.0), 't2': ('i2', 0.01, 273.15), 'td2': ('i2', 0.01, 273.15), 'u10': ('i2', 0.01, 0.0), 'v10': ('i2', 0.01, 0.0), 'psfc': ('i2', 2.0, 80000.0), 'rain': ('u2', 0.01, 0.0), 'wspd10max': ('i2', 0.01, 0.0), 'w_up_max': ('i2', 0.01, 0.0), 'lpi': ('i2', 0.1, 0.0), 'refmax_1km': ECHO, 'comp_max': ECHO, 'refd_max': ECHO, 'lpi_max': ('i2', 0.1, 0.0), 'wspd10max_h': ('i2', 0.01, 0.0), 'w_up_max_h': ('i2', 0.01, 0.0), 'uh_max': ('i2', 0.1, 0.0), 'grpl_max': ('i2', 0.01, 0.0), 'ctop': ('u2', 1.0, 0.0), 'tau': ('i2', 0.01, 0.0), 'cbase': ('u2', 1.0, 0.0), 'cf_low': ('u1', 0.004, 0.0), 'cf_all': ('u1', 0.004, 0.0), 'u250': ('i2', 0.01, 0.0), 'v250': ('i2', 0.01, 0.0), 'u500': ('i2', 0.01, 0.0), 'v500': ('i2', 0.01, 0.0), 'pblh': ('u2', 1.0, 0.0), 'hfx': ('i2', 0.1, 0.0), 'lh': ('i2', 0.1, 0.0), 'olr': ('i2', 0.1, 0.0), 'w3000': ('i2', 0.01, 0.0), 'w4000': ('i2', 0.01, 0.0), 'w5000': ('i2', 0.01, 0.0), 'ts_t2': ('i2', 0.01, 273.15), 'ts_td2': ('i2', 0.01, 273.15), 'ts_u10': ('i2', 0.01, 0.0), 'ts_v10': ('i2', 0.01, 0.0), 'ts_psfc': ('i2', 2.0, 80000.0), 'ts_rain': ('u2', 0.01, 0.0)}
+PACK = {'echo_comp': ECHO, 'echo_1km': ECHO, 'echo_m10': ECHO, 'etop18': ('u2', 1.0, 0.0), 'etop30': ('u2', 1.0, 0.0), 't2': ('i2', 0.01, 273.15), 'td2': ('i2', 0.01, 273.15), 'u10': ('i2', 0.01, 0.0), 'v10': ('i2', 0.01, 0.0), 'psfc': ('i2', 2.0, 80000.0), 'rain': ('u2', 0.01, 0.0), 'wspd10max': ('i2', 0.01, 0.0), 'w_up_max': ('i2', 0.01, 0.0), 'lpi': ('i2', 0.1, 0.0), 'refmax_1km': ECHO, 'comp_max': ECHO, 'refd_max': ECHO, 'lpi_max': ('i2', 0.1, 0.0), 'wspd10max_h': ('i2', 0.01, 0.0), 'w_up_max_h': ('i2', 0.01, 0.0), 'uh_max': ('i2', 0.1, 0.0), 'grpl_max': ('i2', 0.01, 0.0), 'ctop': ('u2', 1.0, 0.0), 'tau': ('i2', 0.01, 0.0), 'cbase': ('u2', 1.0, 0.0), 'cf_low': ('u1', 0.004, 0.0), 'cf_all': ('u1', 0.004, 0.0), 'u250': ('i2', 0.01, 0.0), 'v250': ('i2', 0.01, 0.0), 'u500': ('i2', 0.01, 0.0), 'v500': ('i2', 0.01, 0.0), 'pblh': ('u2', 1.0, 0.0), 'hfx': ('i2', 0.1, 0.0), 'lh': ('i2', 0.1, 0.0), 'olr': ('i2', 0.1, 0.0), 'sw': ('i2', 0.1, 0.0), 'w3000': ('i2', 0.01, 0.0), 'w4000': ('i2', 0.01, 0.0), 'w5000': ('i2', 0.01, 0.0), 'ts_t2': ('i2', 0.01, 273.15), 'ts_td2': ('i2', 0.01, 273.15), 'ts_u10': ('i2', 0.01, 0.0), 'ts_v10': ('i2', 0.01, 0.0), 'ts_psfc': ('i2', 2.0, 80000.0), 'ts_rain': ('u2', 0.01, 0.0)}
 FRAME5 = ('echo_comp', 'echo_1km', 'echo_m10', 'etop18', 'etop30', 't2', 'td2', 'u10', 'v10', 'psfc', 'rain', 'wspd10max', 'w_up_max', 'lpi')
-FRAME15 = ('ctop', 'tau', 'cbase', 'cf_low', 'cf_all', 'u250', 'v250', 'u500', 'v500', 'pblh', 'hfx', 'lh', 'olr')
+FRAME15 = ('ctop', 'tau', 'cbase', 'cf_low', 'cf_all', 'u250', 'v250', 'u500', 'v500', 'pblh', 'hfx', 'lh', 'olr', 'sw')
 HOURLY = (('refmax_1km', 'echo_1km'), ('comp_max', 'echo_comp'), ('refd_max', 'REFD_MAX'), ('lpi_max', 'lpi'), ('wspd10max_h', 'wspd10max'), ('w_up_max_h', 'w_up_max'), ('uh_max', 'UP_HELI_MAX'), ('grpl_max', 'GRPL_MAX'))
 STAMP = '%Y-%m-%d_%H:%M:%S'
 
@@ -163,7 +163,7 @@ class State:
         ue, ve = earth(um, vm, r('SINALPHA'), r('COSALPHA'))
         for h in LOW_WIND_M:
             out[f'u{h:.0f}'], out[f'v{h:.0f}'] = (at_height(ue, self.agl, h), at_height(ve, self.agl, h))
-        for k2, name in (('pblh', 'PBLH'), ('hfx', 'HFX'), ('lh', 'LH'), ('olr', 'OLR')):
+        for k2, name in (('pblh', 'PBLH'), ('hfx', 'HFX'), ('lh', 'LH'), ('olr', 'OLR'), ('sw', 'SWDOWN')):
             out[k2] = r(name) if name in v else np.full(self.hgt.shape, np.nan)
         if self.wave:
             w = r('W')

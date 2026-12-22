@@ -1,0 +1,26 @@
+#-----------------------------------------------#
+# 24 characters for name | pfx |  LAT  |   LON  |
+#-----------------------------------------------#
+EDNY metar                s0001  47.671    9.511
+EDTD metar                s0002  47.973    8.522
+EDTL metar                s0003  48.369    7.828
+ETGZ metar                s0004  48.185    8.992
+LFGA metar                s0005  48.110    7.359
+LFSB metar                s0006  47.614    7.510
+LFSG metar                s0007  48.325    6.070
+LFSM metar                s0008  47.487    6.791
+LFSX metar                s0009  47.787    6.364
+LOIH metar                s0010  47.383    9.700
+LSGC metar                s0011  47.084    6.793
+LSMA metar                s0012  46.943    8.286
+LSMD metar                s0013  47.400    8.650
+LSME metar                s0014  47.092    8.305
+LSMK metar                s0015  47.233    8.635
+LSMM metar                s0016  46.743    8.110
+LSMP metar                s0017  46.812    6.942
+LSMV metar                s0018  47.307    8.635
+LSZB metar                s0019  46.914    7.497
+LSZC metar                s0020  46.970    8.380
+LSZG metar                s0021  47.179    7.415
+LSZH metar                s0022  47.478    8.530
+LSZR metar                s0023  47.485    9.561

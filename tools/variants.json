@@ -57,5 +57,10 @@
    "lhn_opt": "0, 0,",
    "auxinput19_interval_m": "0, 0,"
   }
+ },
+ "noplume": {
+  "namelist": {
+   "bl_mynn_edmf": "1, 0,"
+  }
  }
 }
